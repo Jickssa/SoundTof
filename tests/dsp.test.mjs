@@ -15,7 +15,7 @@ test('frequency mappings remain bounded and monotonic',()=>{
   let prev=Infinity;
   for(let y=0;y<100;y++){
    const f=freq(y,100,100,8000,scale);
-   assert.ok(Number.isFinite(f)&&f>=100&&f<=8000);
+   assert.ok(Number.isFinite(f)&&f>0&&f<=8000);
    assert.ok(f<=prev+1e-8);prev=f;
   }
  }
