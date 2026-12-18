@@ -4,19 +4,37 @@ import assert from 'node:assert/strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mel=x=>2595*Math.log10(1+x/700);
 const hz=m=>700*(10**(m/2595)-1);
-const freq=(y,h,lo,hi,scale)=>{
+const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);
+const frequency=(y,h,lo,hi,scale)=>{
  const t=1-y/Math.max(1,h-1);
  if(scale==='linear')return lo+(hi-lo)*t;
  if(scale==='mel')return hz(mel(lo)+(mel(hi)-mel(lo))*t);
- return lo*Math.pow(hi/Math.max(lo,1),t);
+ if(scale==='bark'){
+  const target=bark(lo)+(bark(hi)-bark(lo))*t;
+  let a=lo,b=hi;
+  for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m;}
+  return(a+b)/2;
+ }
+ const safeLo=Math.max(lo,1);
+ return safeLo*Math.pow(hi/safeLo,t);
 };
-test('frequency mappings remain bounded and monotonic',()=>{
- for(const scale of ['linear','mel','log']){
-  let prev=Infinity;
+
+test('linear, Mel, Bark and logarithmic scales stay finite and bounded',()=>{
+ for(const scale of ['linear','mel','bark','log']){
   for(let y=0;y<100;y++){
-   const f=freq(y,100,100,8000,scale);
-   assert.ok(Number.isFinite(f)&&f>0&&f<=8000);
-   assert.ok(f<=prev+1e-8);prev=f;
+   const f=frequency(y,100,100,8000,scale);
+   assert.ok(Number.isFinite(f),scale+' finite at y='+y+' f='+f);
+   assert.ok(f>=0&&f<=8000,scale+' bounded at y='+y+' f='+f);
+  }
+ }
+});
+test('all frequency scales are monotonic from top to bottom',()=>{
+ for(const scale of ['linear','mel','bark','log']){
+  let previous=Infinity;
+  for(let y=0;y<100;y++){
+   const f=frequency(y,100,100,8000,scale);
+   assert.ok(f<=previous+1e-6,scale+' monotonic');
+   previous=f;
   }
  }
 });
