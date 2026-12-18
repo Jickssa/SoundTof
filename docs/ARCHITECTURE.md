@@ -27,4 +27,4 @@ The initial repository bootstrap is not the previous multi-workspace Ω7.1 packa
 
 ## Android architecture
 
-The Android module is a thin native WebView wrapper around the offline standalone asset. SAF provides user-mediated file selection. The web app remains the source of truth for the browser audio pipeline. This first Android wrapper is not a native Oboe implementation.
+The Android module is a thin native WebView wrapper around the offline standalone asset, served by AndroidX WebViewAssetLoader on a local HTTPS origin. SAF provides user-mediated file selection, with a 32 MiB import guard. The web app remains the source of truth for the audio pipeline. This bootstrap Android wrapper is not a native Oboe implementation.
