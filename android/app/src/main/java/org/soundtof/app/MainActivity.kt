@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var pendingSaveMime = "application/octet-stream"
     @Volatile private var pendingSaveBytes: ByteArray? = null
     private var imageTransferMime = "image/jpeg"
+    @Volatile private var exportPickerOpen = false
 
     private val openImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
         val uri = result.data?.data
         val bytes = pendingSaveBytes
         pendingSaveBytes = null
+        exportPickerOpen = false
         if (result.resultCode == RESULT_OK && uri != null && bytes != null) {
             io.execute {
                 try {
@@ -131,7 +133,10 @@ class MainActivity : ComponentActivity() {
             pendingSaveName = name.take(180).ifBlank { "soundtof-export.bin" }
             pendingSaveMime = mime.take(120).ifBlank { "application/octet-stream" }
             pendingSaveBytes = null
-            saveBuffer = ByteArrayOutputStream()
+            synchronized(saveLock) {
+                check(saveBuffer == null && pendingSaveBytes == null && !exportPickerOpen) { "An export is already in progress" }
+                saveBuffer = ByteArrayOutputStream()
+            }
         }
 
         @JavascriptInterface
@@ -154,6 +159,7 @@ class MainActivity : ComponentActivity() {
                 value
             }
             pendingSaveBytes = bytes
+            exportPickerOpen = true
             runOnUiThread {
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
