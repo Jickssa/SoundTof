@@ -46,7 +46,8 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         working-directory: android
-        run: gradle --no-daemon --stacktrace assembleDebug
+        timeout-minutes: 20
+        run: gradle --no-daemon --stacktrace --info assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
