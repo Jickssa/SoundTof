@@ -45,7 +45,7 @@ main{max-width:1450px;margin:auto;padding:18px;display:grid;grid-template-column
    <label class="field">High frequency <output id="fmaxv">6000 Hz</output><input id="fmax" type="range" min="1000" max="18000" value="6000"></label>
    <label class="field">Contrast <output id="contrastv">1.00</output><input id="contrast" type="range" min=".25" max="3" step=".05" value="1"></label>
    <label class="field">Gamma <output id="gammav">1.00</output><input id="gamma" type="range" min=".3" max="3" step=".05" value="1"></label>
-   <label class="field">Master gain <output id="gainv">80%</output><input id="gain" type="range" min="0" max="100" value="80"></label>
+   <label class="field">Synthesis gain <output id="gainv">80%</output><input id="gain" type="range" min="0" max="100" value="80"></label><label class="field">Playback volume <output id="volumev">85%</output><input id="volume" type="range" min="0" max="100" value="85"></label>
    <label class="field">Pitch shift <output id="pitchv">0 st</output><input id="pitch" type="range" min="-24" max="24" value="0"></label>
   </div>
  </div>
@@ -75,8 +75,8 @@ main{max-width:1450px;margin:auto;padding:18px;display:grid;grid-template-column
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const SR=48000;let img=null,imgBitmap=null,pcmL=null,pcmR=null,audioCtx=null,source=null,playing=false,playStart=0,playOffset=0,analysis=null,projectImage=null;
-const state={mode:'spectral',scale:'log',duration:12,fmin:110,fmax:6000,contrast:1,gamma:1,gain:.8,pitch:0,spatial:'stereo',width:1,orbit:0};
+const SR=48000;let img=null,imgBitmap=null,pcmL=null,pcmR=null,audioCtx=null,source=null,playbackGain=null,playing=false,playStart=0,playOffset=0,analysis=null,projectImage=null;
+const state={mode:'spectral',scale:'log',duration:12,fmin:110,fmax:6000,contrast:1,gamma:1,gain:.8,pitch:0,volume:.85,spatial:'stereo',width:1,orbit:0};
 function status(s){$('status').textContent=s}
 function download(blob,name){if(window.SoundTofNative){if(blob.size>64*1024*1024){status('Export exceeds Android 64 MiB limit.');return}window.SoundTofNative.beginSave(name,blob.type||'application/octet-stream');const size=48*1024;let offset=0;const reader=new FileReader();const next=()=>{reader.onload=()=>{const bytes=new Uint8Array(reader.result);let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);window.SoundTofNative.appendSaveChunk(btoa(binary));offset+=bytes.length;if(offset<blob.size)next();else window.SoundTofNative.finishSave()};reader.onerror=()=>status('Export read failed.');reader.readAsArrayBuffer(blob.slice(offset,Math.min(offset+size,blob.size)))};next();return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
 function imageLoad(file){if(!file||!file.type.startsWith('image/'))return status('Please choose a valid image.');const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{if(imgBitmap)imgBitmap.close();img=im;imgBitmap=null;$('image').src=u;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');$('generate').disabled=false;$('progressText').textContent=im.naturalWidth+' × '+im.naturalHeight;projectImage=null;pcmL=pcmR=null;enableAudio(false);status('Image ready. Configure mapping and generate.');};im.onerror=()=>{URL.revokeObjectURL(u);status('Image could not be decoded.');};im.src=u}
@@ -236,11 +236,11 @@ $('projectFile').addEventListener('change',async e=>{
    img=im;$('image').src=p.image;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');
    $('generate').disabled=false;pcmL=pcmR=null;enableAudio(false);
    Object.assign(state,p.settings||{});
-   for(const [id,key] of [['mode','mode'],['scale','scale'],['duration','duration'],['fmin','fmin'],['fmax','fmax'],['contrast','contrast'],['gamma','gamma'],['pitch','pitch'],['spatialMode','spatial'],['width','width'],['orbit','orbit']]){
+   for(const [id,key] of [['mode','mode'],['scale','scale'],['duration','duration'],['fmin','fmin'],['fmax','fmax'],['contrast','contrast'],['gamma','gamma'],['pitch','pitch'],['volume','volume'],['spatialMode','spatial'],['width','width'],['orbit','orbit']]){
     if($(id)&&state[key]!==undefined)$(id).value=state[key];
    }
    $('gain').value=Math.round((state.gain??.8)*100);
-   ['fmin','fmax','contrast','gamma','gain','pitch','width','orbit'].forEach(id=>$(id).dispatchEvent(new Event('input')));
+   ['fmin','fmax','contrast','gamma','gain','volume','pitch','width','orbit'].forEach(id=>$(id).dispatchEvent(new Event('input')));
    $('progress').style.width='0';$('progressText').textContent=im.naturalWidth+' × '+im.naturalHeight+' · project restored';
    status('Project restored. Generate to rebuild the PCM.');
   };
@@ -305,7 +305,7 @@ function stft(){
 $('analyze').onclick=stft;$('csv').onclick=()=>{if(!analysis)return;let s='frame,time_s,bin,frequency_hz,log_magnitude\n';for(let t=0;t<analysis.frames;t++)for(let k=0;k<analysis.rows;k++)s+=t+','+(t*analysis.hop/SR).toFixed(6)+','+k+','+(k*SR/analysis.N).toFixed(3)+','+analysis.arr[t*analysis.rows+k].toFixed(7)+'\n';download(new Blob([s],{type:'text/csv'}),'soundtof-spectrogram.csv')};$('png').onclick=()=>new Promise(resolve=>$('spectrogram').toBlob(b=>{download(b,'soundtof-spectrogram.png');resolve()}));
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',p.id!==b.dataset.tab))});
 const bind=(id,key,fn)=>$(id).addEventListener('input',e=>{const v=Number(e.target.value);state[key]=fn?fn(v):v;const out=$(id+'v');if(out)out.textContent=id==='gain'?v+'%':id==='pitch'?v+' st':id==='fmin'||id==='fmax'?v+' Hz':id==='width'?v+'%':id==='orbit'?v+'%':id==='blend'?v+'%':v.toFixed(2)});
-bind('duration','duration');bind('fmin','fmin');bind('fmax','fmax');bind('contrast','contrast');bind('gamma','gamma');bind('gain','gain',v=>v/100);bind('pitch','pitch');bind('width','width',v=>v/100);bind('orbit','orbit');
+bind('duration','duration');bind('fmin','fmin');bind('fmax','fmax');bind('contrast','contrast');bind('gamma','gamma');bind('gain','gain',v=>v/100);bind('volume','volume',v=>{const value=v/100;if(playbackGain)playbackGain.gain.setTargetAtTime(value,audioCtx?.currentTime||0,.015);return value});bind('pitch','pitch');bind('width','width',v=>v/100);bind('orbit','orbit');
 $('mode').onchange=e=>state.mode=e.target.value;$('scale').onchange=e=>state.scale=e.target.value;$('spatialMode').onchange=e=>state.spatial=e.target.value;
 $('image').addEventListener('pointermove',e=>{const r=$('image').getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1),y=clamp((e.clientY-r.top)/r.height,0,1),f=freqMap(y,100);$('cursorReadout').textContent='x '+x.toFixed(3)+' · y '+y.toFixed(3)+' · t '+(x*state.duration).toFixed(2)+' s · f '+f.toFixed(1)+' Hz'});
 $('image').addEventListener('click',e=>{if(!pcmL)return;const r=e.currentTarget.getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1);playOffset=Math.floor(x*pcmL.length);if(playing)play(playOffset);else status('Position set to '+(x*state.duration).toFixed(2)+' s.')});
