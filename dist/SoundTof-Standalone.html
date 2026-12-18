@@ -190,7 +190,7 @@ function currentPosition(){
  return Math.min(pcmL?.length||0,playOffset+Math.floor((performance.now()-playStart)*SR/1000));
 }
 function stop(){
- if(source){try{source.stop()}catch{}source.disconnect();source=null}
+ if(source){const oldSource=source;source=null;try{oldSource.stop()}catch{}oldSource.disconnect()}
  if(transportTimer){clearInterval(transportTimer);transportTimer=null}
  playing=false;playOffset=0;$('progress').style.width='0%';
 }
@@ -207,7 +207,7 @@ async function play(from=playOffset){
  const gain=audioCtx.createGain();gain.gain.value=1;
  source.connect(gain).connect(audioCtx.destination);
  playOffset=offset;playStart=performance.now();playing=true;
- source.onended=()=>{playing=false;playOffset=pcmL.length;source=null;if(transportTimer)clearInterval(transportTimer);transportTimer=null;$('progress').style.width='100%';status('Playback finished.');};
+ const activeSource=source;source.onended=()=>{if(source!==activeSource)return;playing=false;playOffset=pcmL.length;source=null;if(transportTimer)clearInterval(transportTimer);transportTimer=null;$('progress').style.width='100%';status('Playback finished.');};
  source.start(0,offset/SR);
  transportTimer=setInterval(()=>{
   if(!playing||!pcmL)return;
