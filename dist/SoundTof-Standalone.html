@@ -53,7 +53,7 @@ main{max-width:1450px;margin:auto;padding:18px;display:grid;grid-template-column
    <label class="field">Spatial mode<select id="spatialMode"><option value="stereo">Stereo pan</option><option value="orbit">Orbit sweep</option><option value="binaural">Synthetic binaural ITD/ILD</option></select></label>
    <label class="field">Stereo width <output id="widthv">100%</output><input id="width" type="range" min="0" max="200" value="100"></label>
    <label class="field">Position / orbit <output id="orbitv">0%</output><input id="orbit" type="range" min="-100" max="100" value="0"></label>
-   <label class="field">Image blend A/B <output id="blendv">0%</output><input id="blend" type="range" min="0" max="100" value="0"></label>
+   
   </div>
   <p class="muted">Binaural is a simplified interaural time/level cue model. It is not a measured or individualized HRTF.</p>
  </div>
@@ -253,7 +253,7 @@ function stft(){if(!pcmL)return;const N=Number($('fft').value),hop=N>>2,frames=M
 $('analyze').onclick=stft;$('csv').onclick=()=>{if(!analysis)return;let s='frame,time_s,bin,frequency_hz,log_magnitude\n';for(let t=0;t<analysis.frames;t++)for(let k=0;k<analysis.rows;k++)s+=t+','+(t*analysis.hop/SR).toFixed(6)+','+k+','+(k*SR/analysis.N).toFixed(3)+','+analysis.arr[t*analysis.rows+k].toFixed(7)+'\n';download(new Blob([s],{type:'text/csv'}),'soundtof-spectrogram.csv')};$('png').onclick=()=>new Promise(resolve=>$('spectrogram').toBlob(b=>{download(b,'soundtof-spectrogram.png');resolve()}));
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',p.id!==b.dataset.tab))});
 const bind=(id,key,fn)=>$(id).addEventListener('input',e=>{const v=Number(e.target.value);state[key]=fn?fn(v):v;const out=$(id+'v');if(out)out.textContent=id==='gain'?v+'%':id==='pitch'?v+' st':id==='fmin'||id==='fmax'?v+' Hz':id==='width'?v+'%':id==='orbit'?v+'%':id==='blend'?v+'%':v.toFixed(2)});
-bind('duration','duration');bind('fmin','fmin');bind('fmax','fmax');bind('contrast','contrast');bind('gamma','gamma');bind('gain','gain',v=>v/100);bind('pitch','pitch');bind('width','width',v=>v/100);bind('orbit','orbit');bind('blend','blend',v=>v/100);
+bind('duration','duration');bind('fmin','fmin');bind('fmax','fmax');bind('contrast','contrast');bind('gamma','gamma');bind('gain','gain',v=>v/100);bind('pitch','pitch');bind('width','width',v=>v/100);bind('orbit','orbit');
 $('mode').onchange=e=>state.mode=e.target.value;$('scale').onchange=e=>state.scale=e.target.value;$('spatialMode').onchange=e=>state.spatial=e.target.value;
 $('image').addEventListener('pointermove',e=>{const r=$('image').getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1),y=clamp((e.clientY-r.top)/r.height,0,1),f=freqMap(y,100);$('cursorReadout').textContent='x '+x.toFixed(3)+' · y '+y.toFixed(3)+' · t '+(x*state.duration).toFixed(2)+' s · f '+f.toFixed(1)+' Hz'});
 $('image').addEventListener('click',e=>{if(!pcmL)return;const r=e.currentTarget.getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1);playOffset=Math.floor(x*pcmL.length);if(playing)play(playOffset);else status('Position set to '+(x*state.duration).toFixed(2)+' s.')});
