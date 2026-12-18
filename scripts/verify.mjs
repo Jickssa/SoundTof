@@ -13,7 +13,10 @@ const checks = [
   ['STFT analysis', /function stft\(/.test(html)],
   ['CSV export', /soundtof-spectrogram\.csv/.test(html)],
   ['PNG export', /soundtof-spectrogram\.png/.test(html)],
-  ['project JSON', /soundtof-project/.test(html)],
+  ['project JSON export', /soundtof-project/.test(html)],
+  ['project restoration', /projectFile/.test(html)],
+  ['Android SAF bridge', /SoundTofNative\.openImagePicker/.test(html) && /receiveImage/.test(html)],
+  ['real audio transport seek', /function pause\(/.test(html) && /currentPosition\(/.test(html)],
   ['accessible live status', /aria-live="polite"/.test(html)]
 ];
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m=>m[1]).filter(s=>s.trim());
