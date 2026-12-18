@@ -5,8 +5,8 @@ const file = path.resolve('dist/SoundTof-Standalone.html');
 const html = fs.readFileSync(file, 'utf8');
 const checks = [
   ['HTML5 document', /<!doctype html>/i.test(html)],
-  ['English/French content metadata', /<html lang="en">/.test(html)],
-  ['offline/no CDN runtime', !/(https?:)?\/\/(unpkg|cdn\.jsdelivr|cdnjs)\.net/.test(html)],
+  ['language metadata', /<html lang="en">/.test(html)],
+  ['no external CDN dependency', !/(https?:)?\/\/(unpkg|cdn\.jsdelivr|cdnjs)\.net/.test(html)],
   ['image input', /type="file" accept="image\/\*"/.test(html)],
   ['Web Audio engine', /AudioContext/.test(html)],
   ['WAV PCM encoder', /function wav\(/.test(html)],
@@ -16,8 +16,9 @@ const checks = [
   ['project JSON', /soundtof-project/.test(html)],
   ['accessible live status', /aria-live="polite"/.test(html)]
 ];
-const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
-new vm.Script(script, {filename:'SoundTof-inline.js'});
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m=>m[1]).filter(s=>s.trim());
+if (!scripts.length) throw new Error('No inline script block found');
+for (let i=0;i<scripts.length;i++) new vm.Script(scripts[i], {filename:`SoundTof-inline-${i+1}.js`});
 for (const [name, ok] of checks) console.log((ok?'PASS':'FAIL')+' '+name);
+console.log('PASS '+scripts.length+' inline script block(s) syntax');
 if (checks.some(([,ok])=>!ok)) process.exit(1);
-console.log('PASS inline JavaScript syntax');
