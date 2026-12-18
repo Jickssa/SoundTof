@@ -3,6 +3,7 @@ package org.soundtof.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -13,39 +14,81 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayOutputStream
-import java.util.Base64
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
+    private val io = Executors.newSingleThreadExecutor()
+
+    @Volatile private var pendingSaveName = "soundtof-export.bin"
+    @Volatile private var pendingSaveMime = "application/octet-stream"
+    @Volatile private var pendingSaveBytes: ByteArray? = null
+    private var imageTransferMime = "image/jpeg"
 
     private val openImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
-        try {
+        io.execute {
             try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: SecurityException) {
-                // Some document providers grant a temporary read permission only.
-            }
-            val encoded = contentResolver.openInputStream(uri)?.use { input ->
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(48 * 1024)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= 32 * 1024 * 1024) { "Image exceeds the 32 MiB import limit" }
-                    out.write(buffer, 0, count)
+                try {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) {
+                    // Some document providers grant a temporary read permission only.
                 }
                 val mime = contentResolver.getType(uri) ?: "image/jpeg"
-                "data:$mime;base64," + Base64.getEncoder().encodeToString(out.toByteArray())
-            } ?: error("Unable to read selected image")
-            val js = "window.SoundTofAndroid?.receiveImage(" + org.json.JSONObject.quote(encoded) + ")"
-            webView.post { webView.evaluateJavascript(js, null) }
-        } catch (error: Exception) {
-            val message = org.json.JSONObject.quote(error.message ?: "Image import failed")
-            webView.post { webView.evaluateJavascript("window.SoundTofAndroid?.receiveError($message)", null) }
+                val chunks = ArrayList<String>()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val buffer = ByteArray(48 * 1024) // divisible by 3 for Base64 chunk concatenation
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 32 * 1024 * 1024) { "Image exceeds the 32 MiB import limit" }
+                        chunks.add(Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP))
+                    }
+                } ?: error("Unable to read selected image")
+                webView.post {
+                    webView.evaluateJavascript(
+                        "window.SoundTofAndroid?.beginImageTransfer(" + org.json.JSONObject.quote(mime) + ")",
+                        null
+                    )
+                    chunks.forEach { chunk ->
+                        webView.evaluateJavascript(
+                            "window.SoundTofAndroid?.appendImageChunk(" + org.json.JSONObject.quote(chunk) + ")",
+                            null
+                        )
+                    }
+                    webView.evaluateJavascript("window.SoundTofAndroid?.finishImageTransfer()", null)
+                }
+            } catch (error: Exception) {
+                val message = org.json.JSONObject.quote(error.message ?: "Image import failed")
+                webView.post { webView.evaluateJavascript("window.SoundTofAndroid?.receiveError($message)", null) }
+            }
+        }
+    }
+
+    private val createDocument = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        val bytes = pendingSaveBytes
+        pendingSaveBytes = null
+        if (result.resultCode == RESULT_OK && uri != null && bytes != null) {
+            io.execute {
+                try {
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                        ?: error("Unable to open destination document")
+                    webView.post {
+                        webView.evaluateJavascript(
+                            "window.SoundTofAndroid?.saveCompleted(true," +
+                                org.json.JSONObject.quote(pendingSaveName) + ")",
+                            null
+                        )
+                    }
+                } catch (error: Exception) {
+                    val message = org.json.JSONObject.quote(error.message ?: "Export failed")
+                    webView.post { webView.evaluateJavascript("window.SoundTofAndroid?.receiveError($message)", null) }
+                }
+            }
         }
     }
 
@@ -67,7 +110,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    // Only the local app origin is navigable.
                     return request.url.host != "appassets.androidplatform.net"
                 }
             }
@@ -83,12 +125,58 @@ class MainActivity : ComponentActivity() {
         fun openImagePicker() {
             runOnUiThread { openImage.launch(arrayOf("image/*")) }
         }
+
+        @JavascriptInterface
+        fun beginSave(name: String, mime: String) {
+            pendingSaveName = name.take(180).ifBlank { "soundtof-export.bin" }
+            pendingSaveMime = mime.take(120).ifBlank { "application/octet-stream" }
+            pendingSaveBytes = null
+            saveBuffer = ByteArrayOutputStream()
+        }
+
+        @JavascriptInterface
+        fun appendSaveChunk(base64: String) {
+            val chunk = Base64.decode(base64, Base64.NO_WRAP)
+            synchronized(saveLock) {
+                val buffer = saveBuffer ?: error("No active export")
+                require(buffer.size().toLong() + chunk.size <= MAX_EXPORT_BYTES) {
+                    "Export exceeds the 64 MiB limit"
+                }
+                buffer.write(chunk)
+            }
+        }
+
+        @JavascriptInterface
+        fun finishSave() {
+            val bytes = synchronized(saveLock) {
+                val value = saveBuffer?.toByteArray() ?: error("No active export")
+                saveBuffer = null
+                value
+            }
+            pendingSaveBytes = bytes
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = pendingSaveMime
+                    putExtra(Intent.EXTRA_TITLE, pendingSaveName)
+                }
+                createDocument.launch(intent)
+            }
+        }
     }
+
+    private val saveLock = Any()
+    @Volatile private var saveBuffer: ByteArrayOutputStream? = null
 
     override fun onDestroy() {
         webView.removeJavascriptInterface("SoundTofNative")
         webView.stopLoading()
         webView.destroy()
+        io.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val MAX_EXPORT_BYTES = 64L * 1024L * 1024L
     }
 }
