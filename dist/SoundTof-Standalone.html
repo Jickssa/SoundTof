@@ -87,12 +87,98 @@ $('clear').onclick=()=>{img=null;pcmL=pcmR=null;$('image').src='';$('image').cla
 $('demo').onclick=()=>{const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,640,360);g.addColorStop(0,'#11294a');g.addColorStop(.5,'#36c1c8');g.addColorStop(1,'#eaa65b');x.fillStyle=g;x.fillRect(0,0,640,360);for(let i=0;i<32;i++){x.fillStyle='rgba(255,255,255,'+(0.08+i*.004)+')';x.beginPath();x.arc((i*97)%640,(i*53)%360,10+(i*7)%60,0,Math.PI*2);x.fill()}c.toBlob(b=>imageLoad(new File([b],'soundtof-demo.png',{type:'image/png'})))};
 function freqMap(y,h){let t=1-y/Math.max(1,h-1);const lo=state.fmin,hi=Math.max(lo+1,state.fmax);if(state.scale==='linear')return lo+(hi-lo)*t;if(state.scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);return hz(mel(lo)+(mel(hi)-mel(lo))*t)}if(state.scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2),inv=z=>{let a=lo,b=hi;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<z)a=m;else b=m}return(a+b)/2};return inv(bark(lo)+(bark(hi)-bark(lo))*t)}return lo*Math.pow(hi/Math.max(lo,1),t)}
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
-async function generate(){if(!img)return;stop();const duration=clamp(Number($('duration').value)||12,1,60),cols=Math.min(900,Math.max(180,img.naturalWidth)),rows=96,canvas=document.createElement('canvas');canvas.width=cols;canvas.height=rows;const cx=canvas.getContext('2d',{willReadFrequently:true});cx.drawImage(img,0,0,cols,rows);const data=cx.getImageData(0,0,cols,rows).data;const samples=Math.round(duration*SR),L=new Float32Array(samples),R=new Float32Array(samples),ph=new Float64Array(rows);const freqs=Array.from({length:rows},(_,y)=>freqMap(y,rows)*Math.pow(2,state.pitch/12));const inc=freqs.map(f=>2*Math.PI*f/SR);const spc=Math.ceil(samples/cols);$('generate').disabled=true;status('Rendering image-to-sound…');$('progress').style.width='0%';
-for(let x=0;x<cols;x++){const xNorm=x/(cols-1),pan=state.spatial==='orbit'?Math.sin(xNorm*Math.PI*2+state.orbit*Math.PI/100):state.orbit/100;for(let s=0;s<spc;s++){const n=x*spc+s;if(n>=samples)break;let sum=0,left=0,right=0;for(let y=0;y<rows;y++){const p=(y*cols+x)*4,r=data[p],g=data[p+1],b=data[p+2];let a=luminance(r,g,b);a=clamp((a-.5)*state.contrast+.5,0,1);a=Math.pow(a,state.gamma);if(state.mode==='rgb')a=(a*(.4+.3*r/255+.3*g/255));if(state.mode==='contour'){const py=Math.max(0,y-1)*cols+x,ny=Math.min(rows-1,y+1)*cols+x;const d0=luminance(...[data[py*4],data[py*4+1],data[py*4+2]]),d1=luminance(...[data[ny*4],data[ny*4+1],data[ny*4+2]]);a=clamp(Math.abs(d1-d0)*4,0,1)}if(state.mode==='music')a=Math.round(a*4)/4;const v=a*Math.sin(ph[y]);ph[y]+=inc[y];if(ph[y]>Math.PI*2)ph[y]-=Math.PI*2;sum+=v;left+=v*(1-pan)/2;right+=v*(1+pan)/2}const mono=Math.tanh(sum/rows*2.7)*state.gain;const panGain=state.spatial==='binaural'?1:1;L[n]=state.spatial==='stereo'?Math.tanh(left/rows*5)*state.gain:mono*panGain;R[n]=state.spatial==='stereo'?Math.tanh(right/rows*5)*state.gain:mono*panGain}}
-if(state.spatial==='binaural'){const delay=Math.round((Math.abs(state.orbit)/100)*.00065*SR);const side=state.orbit>=0?R:L;if(delay>0){for(let i=side.length-1;i>=delay;i--)side[i]=side[i-delay];for(let i=0;i<delay;i++)side[i]=0}const att=1-Math.abs(state.orbit)/100*.35;for(let i=0;i<side.length;i++)side[i]*=att}
-$('progress').style.width=((x+1)/cols*100)+'%';if(x%8===0){$('progressText').textContent='Rendering '+Math.round(x/cols*100)+'%';await new Promise(r=>setTimeout(r,0))}}
-const peak=Math.max(1e-8,...[Math.max(...L.subarray(0,Math.min(L.length,200000))),Math.max(...R.subarray(0,Math.min(R.length,200000)))]);if(peak>1){for(let i=0;i<samples;i++){L[i]/=peak;R[i]/=peak}}pcmL=L;pcmR=R;state.duration=duration;enableAudio(true);$('generate').disabled=false;$('progress').style.width='100%';$('progressText').textContent=duration.toFixed(2)+' s · '+SR+' Hz · stereo';drawWave();status('Render complete. The same PCM is used for playback and WAV export.')}
-
+async function generate(){
+ if(!img)return;
+ stop();
+ const duration=clamp(Number($('duration').value)||12,1,60);
+ const cols=Math.min(900,Math.max(180,img.naturalWidth));
+ const rows=96;
+ const canvas=document.createElement('canvas');
+ canvas.width=cols; canvas.height=rows;
+ const cx=canvas.getContext('2d',{willReadFrequently:true});
+ cx.drawImage(img,0,0,cols,rows);
+ const data=cx.getImageData(0,0,cols,rows).data;
+ const samples=Math.round(duration*SR);
+ const L=new Float32Array(samples),R=new Float32Array(samples);
+ const phase=new Float64Array(rows);
+ const freqs=Array.from({length:rows},(_,y)=>freqMap(y,rows)*Math.pow(2,state.pitch/12));
+ const inc=freqs.map(f=>2*Math.PI*f/SR);
+ const samplesPerColumn=Math.ceil(samples/cols);
+ $('generate').disabled=true;
+ status('Rendering image-to-sound…');
+ $('progress').style.width='0%';
+ try{
+  for(let x=0;x<cols;x++){
+   const xNorm=x/(cols-1);
+   const pan=state.spatial==='orbit'
+    ? Math.sin(xNorm*Math.PI*2+state.orbit*Math.PI/100)
+    : state.orbit/100;
+   for(let local=0;local<samplesPerColumn;local++){
+    const n=x*samplesPerColumn+local;
+    if(n>=samples)break;
+    let sum=0,left=0,right=0;
+    for(let y=0;y<rows;y++){
+     const p=(y*cols+x)*4;
+     const r=data[p],g=data[p+1],b=data[p+2];
+     let amp=luminance(r,g,b);
+     amp=clamp((amp-.5)*state.contrast+.5,0,1);
+     amp=Math.pow(amp,state.gamma);
+     if(state.mode==='rgb')amp*=.4+.3*r/255+.3*g/255;
+     if(state.mode==='contour'){
+      const yp=Math.max(0,y-1),yn=Math.min(rows-1,y+1);
+      const p0=(yp*cols+x)*4,p1=(yn*cols+x)*4;
+      const l0=luminance(data[p0],data[p0+1],data[p0+2]);
+      const l1=luminance(data[p1],data[p1+1],data[p1+2]);
+      amp=clamp(Math.abs(l1-l0)*4,0,1);
+     }
+     if(state.mode==='music')amp=Math.round(amp*4)/4;
+     const value=amp*Math.sin(phase[y]);
+     phase[y]+=inc[y];
+     if(phase[y]>Math.PI*2)phase[y]-=Math.PI*2;
+     sum+=value;
+     left+=value*(1-pan)/2;
+     right+=value*(1+pan)/2;
+    }
+    const mono=Math.tanh(sum/rows*2.7)*state.gain;
+    if(state.spatial==='stereo'){
+     L[n]=Math.tanh(left/rows*5)*state.gain;
+     R[n]=Math.tanh(right/rows*5)*state.gain;
+    }else{
+     L[n]=mono; R[n]=mono;
+    }
+   }
+   if(x%8===0){
+    $('progress').style.width=((x+1)/cols*100)+'%';
+    $('progressText').textContent='Rendering '+Math.round(x/cols*100)+'%';
+    await new Promise(resolve=>setTimeout(resolve,0));
+   }
+  }
+  if(state.spatial==='binaural'){
+   const delay=Math.round(Math.abs(state.orbit)/100*.00065*SR);
+   const side=state.orbit>=0?R:L;
+   if(delay>0){
+    for(let i=side.length-1;i>=delay;i--)side[i]=side[i-delay];
+    for(let i=0;i<delay;i++)side[i]=0;
+   }
+   const attenuation=1-Math.abs(state.orbit)/100*.35;
+   for(let i=0;i<side.length;i++)side[i]*=attenuation;
+  }
+  let peak=0;
+  for(let i=0;i<samples;i++)peak=Math.max(peak,Math.abs(L[i]),Math.abs(R[i]));
+  if(peak>1)for(let i=0;i<samples;i++){L[i]/=peak;R[i]/=peak;}
+  pcmL=L; pcmR=R; state.duration=duration;
+  enableAudio(true);
+  $('generate').disabled=false;
+  $('progress').style.width='100%';
+  $('progressText').textContent=duration.toFixed(2)+' s · '+SR+' Hz · stereo';
+  drawWave();
+  status('Render complete. Playback and WAV export use the same PCM.');
+ }catch(error){
+  $('generate').disabled=false;
+  status('Render failed: '+(error?.message||String(error)));
+  console.error(error);
+ }
+}
 function drawWave(){const c=$('wave'),x=c.getContext('2d'),w=c.width,h=c.height;x.clearRect(0,0,w,h);x.strokeStyle='#54d5e8';x.beginPath();const N=pcmL?.length||0;if(!N)return;for(let i=0;i<w;i++){const a=Math.floor(i/w*N),b=Math.max(a+1,Math.floor((i+1)/w*N));let mn=1,mx=-1;for(let j=a;j<Math.min(b,N);j+=Math.max(1,Math.floor((b-a)/80))){mn=Math.min(mn,pcmL[j],pcmR[j]);mx=Math.max(mx,pcmL[j],pcmR[j])}x.moveTo(i,(1-mx)*h/2);x.lineTo(i,(1-mn)*h/2)}x.stroke()}
 function wav(){const n=pcmL.length,buf=new ArrayBuffer(44+n*4),v=new DataView(buf);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n*4,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,SR,true);v.setUint32(28,SR*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*4,true);let o=44;for(let i=0;i<n;i++){for(const s of [pcmL[i],pcmR[i]]){const z=clamp(s,-1,1);v.setInt16(o,z<0?z*32768:z*32767,true);o+=2}}download(new Blob([buf],{type:'audio/wav'}),'soundtof-render.wav')}
 function stop(){if(source){try{source.stop()}catch{}source.disconnect();source=null}playing=false;playOffset=0}
