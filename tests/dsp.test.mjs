@@ -13,10 +13,12 @@ const frequency=(y,h,lo,hi,scale)=>{
   const target=bark(lo)+(bark(hi)-bark(lo))*t;
   let a=lo,b=hi;
   for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m;}
-  return(a+b)/2;
+  value=(a+b)/2;
+ }else{
+  const safeLo=Math.max(lo,1);
+  value=safeLo*Math.pow(hi/safeLo,t);
  }
- const safeLo=Math.max(lo,1);
- return safeLo*Math.pow(hi/safeLo,t);
+ return clamp(value,scale==='log'?Math.max(1,lo):lo,hi);
 };
 
 test('linear, Mel, Bark and logarithmic scales stay finite and bounded',()=>{
