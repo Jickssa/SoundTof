@@ -37,18 +37,21 @@ class MainActivity : ComponentActivity() {
                     // Some document providers grant a temporary read permission only.
                 }
                 val mime = contentResolver.getType(uri) ?: "image/jpeg"
-                val chunks = ArrayList<String>()
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val buffer = ByteArray(48 * 1024) // divisible by 3 for Base64 chunk concatenation
+                val imageBytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(48 * 1024)
                     var total = 0
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
                         require(total <= 32 * 1024 * 1024) { "Image exceeds the 32 MiB import limit" }
-                        chunks.add(Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP))
+                        output.write(buffer, 0, count)
                     }
+                    output.toByteArray()
                 } ?: error("Unable to read selected image")
+                val encoded = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
+                val chunks = encoded.chunked(64 * 1024) // split only after encoding; all chunks remain valid Base64 text
                 webView.post {
                     webView.evaluateJavascript(
                         "window.SoundTofAndroid?.beginImageTransfer(" + org.json.JSONObject.quote(mime) + ")",
