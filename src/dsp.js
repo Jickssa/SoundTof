@@ -1,10 +1,10 @@
 // Shared DSP implementation. This file is also transformed into the browser bundle by scripts/build-dsp.mjs.
 const DEFAULT_SAMPLE_RATE = 48000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-function freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
+export function freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
 freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
-function createSonificationState(options){
+export function createSonificationState(options){
  const state={...options};
  const required=['duration','fmin','fmax','contrast','gamma','gain','pitch','volume','spatial','width','orbit','mode','scale'];
  for(const key of required)if(['spatial','mode','scale'].includes(key)){if(typeof state[key]!=='string'||!state[key])throw new RangeError('Invalid setting: '+key)}else if(!Number.isFinite(Number(state[key])))throw new RangeError('Invalid setting: '+key);
@@ -17,7 +17,7 @@ function createSonificationState(options){
  if(!['stereo','orbit','binaural'].includes(state.spatial))throw new RangeError('Unsupported spatial mode');
  return state;
 }
-async function renderAudio({imageData, width, height, options, sampleRate=48000, onProgress=()=>{}, yieldControl=()=>Promise.resolve()}){
+export async function renderAudio({imageData, width, height, options, sampleRate=48000, onProgress=()=>{}, yieldControl=()=>Promise.resolve()}){
  const state=createSonificationState(options); const cols=width, rows=height, data=imageData; const SR=sampleRate;
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||!imageData||imageData.length!==width*height*4)throw new RangeError('Image data dimensions do not match RGBA buffer');
  if(!Number.isInteger(SR)||SR<8000||SR>192000)throw new RangeError('Unsupported render sample rate');
@@ -95,7 +95,7 @@ async function renderAudio({imageData, width, height, options, sampleRate=48000,
   throw error;
  }
 }
-export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
+export export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!left||!right||left.length!==right.length)throw new RangeError('Stereo PCM channels must have the same length');
  if(!Number.isInteger(sampleRate)||sampleRate<=0||sampleRate>192000)throw new RangeError('Invalid sample rate');
  const n=left.length,bytes=44+n*4;
@@ -106,13 +106,13 @@ export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
  let offset=44;for(let i=0;i<n;i++)for(const sample of [left[i],right[i]]){const value=clamp(Number.isFinite(sample)?sample:0,-1,1);view.setInt16(offset,value<0?value*32768:value*32767,true);offset+=2}
  return buffer;
 }
-export function fftRadix2(real,imag){
+export export function fftRadix2(real,imag){
  const n=real.length;if(n<2||(n&(n-1))!==0||imag.length!==n)throw new RangeError('FFT buffers must have equal power-of-two lengths');
  let j=0;for(let i=1;i<n;i++){let bit=n>>1;while(j&bit){j^=bit;bit>>=1;}j^=bit;if(i<j){let t=real[i];real[i]=real[j];real[j]=t;t=imag[i];imag[i]=imag[j];imag[j]=t;}}
  for(let len=2;len<=n;len<<=1){const angle=-2*Math.PI/len,stepR=Math.cos(angle),stepI=Math.sin(angle),half=len>>1;for(let base=0;base<n;base+=len){let wr=1,wi=0;for(let k=0;k<half;k++){const even=base+k,odd=even+half,vr=real[odd]*wr-imag[odd]*wi,vi=real[odd]*wi+imag[odd]*wr,ur=real[even],ui=imag[even];real[even]=ur+vr;imag[even]=ui+vi;real[odd]=ur-vr;imag[odd]=ui-vi;const nextR=wr*stepR-wi*stepI;wi=wr*stepI+wi*stepR;wr=nextR;}}}
  return {real,imag};
 }
-export function analyzeStft(left,right,fftSize,sampleRate=DEFAULT_SAMPLE_RATE){
+export export function analyzeStft(left,right,fftSize,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!left||!right||left.length!==right.length)throw new RangeError('Stereo PCM channels must have the same length');
  if(![256,1024,4096].includes(fftSize))throw new RangeError('Unsupported FFT size');
  if(!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw new RangeError('Invalid STFT sample rate');
@@ -120,7 +120,3 @@ export function analyzeStft(left,right,fftSize,sampleRate=DEFAULT_SAMPLE_RATE){
  for(let frame=0;frame<frames;frame++){const start=frame*hop;for(let i=0;i<n;i++){const window=.5-.5*Math.cos(2*Math.PI*i/(n-1));real[i]=(left[start+i]||0)*window;imag[i]=0;}fftRadix2(real,imag);for(let bin=0;bin<rows;bin++)values[frame*rows+bin]=Math.log1p(Math.hypot(real[bin],imag[bin])/n);}
  return {N:n,hop,frames,rows,arr:values,sampleRate,nyquist:sampleRate/2};
 }
-
-const api={freqMap,renderAudio,encodeWav,fftRadix2,analyzeStft,createSonificationState,DEFAULT_SAMPLE_RATE};
-if(typeof module!=='undefined'&&module.exports)module.exports=api;
-if(typeof globalThis!=='undefined')globalThis.SoundTofDSP=api;
