@@ -32,7 +32,7 @@ export async function renderAudio({imageData, width, height, options, sampleRate
    const xNorm=x/(cols-1);
    const pan=state.spatial==='orbit'
     ? Math.sin(xNorm*Math.PI*2+state.orbit*Math.PI/100)
-    : state.orbit/100;
+    : (state.spatial==='stereo' ? Math.sin(xNorm*Math.PI*2)*.5 : state.orbit/100);
    for(let local=0;local<samplesPerColumn;local++){
     const n=x*samplesPerColumn+local;
     if(n>=samples)break;
