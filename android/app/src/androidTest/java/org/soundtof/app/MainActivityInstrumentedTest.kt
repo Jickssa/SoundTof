@@ -93,7 +93,6 @@ class MainActivityInstrumentedTest {
             assertTrue(currentOrigin.contains("appassets.androidplatform.net"))
         }
     }
-}
 
     @Test
     fun bridgeRejectsInvalidMimeAndUnalignedBase64() {
@@ -120,3 +119,4 @@ class MainActivityInstrumentedTest {
             }
         }
     }
+}
