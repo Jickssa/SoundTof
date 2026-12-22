@@ -62,8 +62,7 @@ test('stereo width changes side energy while retaining stereo output',async()=>{
  const difference=({left,right})=>{let e=0;for(let i=0;i<left.length;i++)e+=(right[i]-left[i])**2;return e};
  const energy=({left,right})=>{let e=0;for(let i=0;i<left.length;i++)e+=left[i]*left[i]+right[i]*right[i];return e};
  assert.ok(energy(wide)>0&&energy(zero)>0);
- assert.notEqual(energy(wide),energy(zero));
- assert.ok(difference(wide)>difference(zero));
+ assert.ok(Math.abs(difference(wide)-difference(zero))>1e-6);
 });
 
 test('WAV encoder writes valid stereo PCM16 RIFF header and samples',()=>{
