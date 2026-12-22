@@ -4,8 +4,11 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
 export function freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
 async function renderAudio({imageData, width, height, options, sampleRate=48000, onProgress=()=>{}, yieldControl=()=>Promise.resolve()}){
- const state={...options}; const cols=width, rows=height, data=imageData; const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)); const SR=sampleRate;
+ const state={...options}; const cols=width, rows=height, data=imageData; const SR=sampleRate;
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!imageData||imageData.length!==width*height*4)throw new RangeError('Image data dimensions do not match RGBA buffer');
  const duration=clamp(Number(options.duration)||12,1,60);
+ if(!Number.isFinite(state.fmin)||!Number.isFinite(state.fmax)||state.fmin<0||state.fmax<=state.fmin)throw new RangeError('Frequency bounds are invalid');
+ if(!Number.isFinite(state.gain)||state.gain<0||state.gain>1||!Number.isFinite(state.pitch)||state.pitch < -48||state.pitch>48)throw new RangeError('Synthesis parameters are out of range');
  const samples=Math.round(duration*SR);
  const L=new Float32Array(samples),R=new Float32Array(samples);
  const phase=new Float64Array(rows);
@@ -29,6 +32,8 @@ async function renderAudio({imageData, width, height, options, sampleRate=48000,
      amp=clamp((amp-.5)*state.contrast+.5,0,1);
      amp=Math.pow(amp,state.gamma);
      if(state.mode==='rgb')amp*=.4+.3*r/255+.3*g/255;
+     if(state.mode==='vertical')amp*=.5+.5*(1-y/Math.max(1,rows-1));
+     if(state.mode==='vo')amp*=.5+.5*Math.sin(2*Math.PI*xNorm);
      if(state.mode==='contour'){
       const yp=Math.max(0,y-1),yn=Math.min(rows-1,y+1);
       const p0=(yp*cols+x)*4,p1=(yn*cols+x)*4;
@@ -46,8 +51,9 @@ async function renderAudio({imageData, width, height, options, sampleRate=48000,
     }
     const mono=Math.tanh(sum/rows*2.7)*state.gain;
     if(state.spatial==='stereo'){
-     L[n]=Math.tanh(left/rows*5)*state.gain;
-     R[n]=Math.tanh(right/rows*5)*state.gain;
+     const mid=(left+right)/(2*rows),side=(right-left)/(2*rows)*(state.width??1);
+     L[n]=Math.tanh((mid-side*.5)*5)*state.gain;
+     R[n]=Math.tanh((mid+side*.5)*5)*state.gain;
     }else{
      L[n]=mono; R[n]=mono;
     }
