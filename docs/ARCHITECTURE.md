@@ -18,7 +18,7 @@ Les modes Spectral, Vertical, RGB, Contour, Spatial sweep et Pentatonic colour o
 
 ## Hôte Android
 
-Android est un hôte natif léger WebView. AndroidX WebViewAssetLoader fournit le HTML et son JavaScript depuis un origin HTTPS local. Les accès file/content sont désactivés. Le pont JavaScript expose uniquement l'ouverture SAF et la sauvegarde de documents, avec limites de transfert. L'application n'intègre pas de backend audio natif Oboe/C++.
+Android est un hôte natif léger WebView. AndroidX WebViewAssetLoader fournit le HTML et son JavaScript depuis un origin HTTPS local. Les accès file/content sont désactivés. Le pont JavaScript expose uniquement l'ouverture SAF et la sauvegarde de documents, avec limites de transfert (import 32 MiB, export 64 MiB). La couche Kotlin ne demande pas encore explicitement l'audio focus Android ; ce point requiert une intégration native séparée ou une validation ciblée du comportement WebView. L'application n'intègre pas de backend audio natif Oboe/C++.
 
 ## Évolutions natives futures — architecture séparée
 
@@ -33,4 +33,4 @@ Les traitements lourds (FFT/HPSS/ML) doivent travailler hors callback audio, ave
 
 ## Reproductibilité et limites
 
-Les transformations DSP de référence sont centralisées dans `src/dsp.js`. `scripts/build-dsp.mjs` produit le runtime navigateur. Les tests Node importent les mêmes fonctions de production. Les contrôles automatisés ne certifient pas l'expérience sonore ni les interactions Android physiques.
+Les transformations DSP de référence sont centralisées dans `src/dsp.js`. `scripts/build-dsp.mjs` produit le runtime navigateur. Les tests Node importent les mêmes fonctions de production. Les contrôles automatisés et l'émulateur API 35 ne certifient pas l'expérience sonore ni les interactions Android physiques ; les API 26–34 ne sont pas couvertes par une matrice d'émulateurs.
