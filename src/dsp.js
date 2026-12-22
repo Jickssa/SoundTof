@@ -99,6 +99,7 @@ export export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!left||!right||left.length!==right.length)throw new RangeError('Stereo PCM channels must have the same length');
  if(!Number.isInteger(sampleRate)||sampleRate<=0||sampleRate>192000)throw new RangeError('Invalid sample rate');
  const n=left.length,bytes=44+n*4;
+ if(!Number.isSafeInteger(bytes)||bytes>0xffffffff)throw new RangeError('WAV exceeds RIFF size limit');
  if(bytes-8>0xffffffff)throw new RangeError('WAV exceeds RIFF size limit');
  const buffer=new ArrayBuffer(bytes),view=new DataView(buffer);
  const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i))};
