@@ -9,7 +9,7 @@ function createSonificationState(options){
  const required=['duration','fmin','fmax','contrast','gamma','gain','pitch','volume','spatial','width','orbit','mode','scale'];
  for(const key of required)if(!Number.isFinite(Number(state[key]))&& !['spatial','mode','scale'].includes(key))throw new RangeError('Invalid setting: '+key);
  const low=Number(state.fmin),high=Number(state.fmax);
- if(low<0||high<=low||high>24000)throw new RangeError('Frequency range must satisfy 0 ≤ minimum < maximum ≤ Nyquist');
+ if(low<0||high<=low||high>24000)throw new RangeError('Frequency range must satisfy 0 ≤ minimum < maximum ≤ 24000 Hz');
  state.duration=clamp(Number(state.duration),1,60);state.contrast=clamp(Number(state.contrast),.25,3);state.gamma=clamp(Number(state.gamma),.3,3);state.gain=clamp(Number(state.gain),0,1);state.pitch=clamp(Number(state.pitch),-24,24);state.width=clamp(Number(state.width),0,2);state.orbit=clamp(Number(state.orbit),-100,100);
  if(!['spectral','vertical','rgb','contour','vo','music'].includes(state.mode))throw new RangeError('Unsupported sonification mode');
  if(!['linear','log','mel','bark'].includes(state.scale))throw new RangeError('Unsupported frequency scale');
