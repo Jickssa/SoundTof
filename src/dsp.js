@@ -112,7 +112,7 @@ export function fftRadix2(real,imag){
 export function analyzeStft(left,right,fftSize,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!left||!right||left.length!==right.length)throw new RangeError('Stereo PCM channels must have the same length');
  if(![256,1024,4096].includes(fftSize))throw new RangeError('Unsupported FFT size');
- const n=fftSize,hop=n>>2,frames=Math.max(1,Math.floor(Math.max(0,left.length-n)/hop)+1),rows=n>>1,values=new Float32Array(rows*frames),real=new Float64Array(n),imag=new Float64Array(n);
+ const n=fftSize,hop=n>>2,frames=Math.max(1,Math.ceil(Math.max(1,left.length-n)/hop)+1),rows=n>>1,values=new Float32Array(rows*frames),real=new Float64Array(n),imag=new Float64Array(n);
  for(let frame=0;frame<frames;frame++){const start=frame*hop;for(let i=0;i<n;i++){const window=.5-.5*Math.cos(2*Math.PI*i/(n-1));real[i]=(left[start+i]||0)*window;imag[i]=0;}fftRadix2(real,imag);for(let bin=0;bin<rows;bin++)values[frame*rows+bin]=Math.log1p(Math.hypot(real[bin],imag[bin])/n);}
  return {N:n,hop,frames,rows,arr:values,sampleRate,nyquist:sampleRate/2};
 }
