@@ -1,30 +1,36 @@
-# Architecture
+# Architecture SoundTof — état de la branche audit
 
-## Current branch baseline
+## Application actuelle
 
-The current release branch starts with a single-file browser app in `dist/SoundTof-Standalone.html`. This is intentional: it can run directly from local disk, without a package manager, server, CDN or account.
+L'application est une page HTML locale qui charge un runtime DSP JavaScript compagnon. Le build génère `dist/SoundTof-DSP.js` à partir de la source canonique `src/dsp.js`. Cette paire fonctionne sans CDN ni service distant ; le répertoire distribué contient le HTML et son runtime.
 
-### Main data path
+## Pipeline audio
 
-1. File API loads an image.
-2. Canvas downsamples it to a sonification grid.
-3. The selected mapping converts pixel features into oscillator amplitudes and frequencies.
-4. A deterministic offline rendering loop produces left/right Float32 PCM arrays.
-5. The same PCM arrays feed waveform display, Web Audio playback and WAV export.
-6. Optional STFT analysis reads the rendered PCM and creates spectrogram/CSV/PNG outputs.
+1. La page charge l'image en mémoire et réduit son contenu à une grille de pixels.
+2. Le module DSP mappe les composantes d'image vers les oscillateurs et amplitudes.
+3. Le rendu asynchrone produit deux tableaux PCM Float32 à 48 kHz par défaut.
+4. La même paire PCM nourrit la visualisation, le transport Web Audio et l'export WAV PCM16.
+5. Le module d'analyse applique une fenêtre Hann, un FFT radix-2 et un hop de N/4 pour produire les valeurs STFT. Tous les bins positifs sont conservés dans le modèle analytique et l'export CSV ; le canvas peut en projeter une version réduite pour l'affichage.
 
-### Mapping model
+## Modes et spatialisation
 
-The default spatial idea is X → time, Y → frequency and luminance → amplitude. RGB, contour and quantized musical variants change the feature extraction/mapping. Frequency geometry can be linear, logarithmic, Mel or an approximate Bark conversion.
+Les modes Spectral, Vertical, RGB, Contour, Spatial sweep et Pentatonic colour ont des transformations de luminance/énergie distinctes. Les sorties stéréo appliquent le contrôle de largeur à la composante latérale mid/side. Les variantes Orbit et binaurale emploient des indices simplifiés. Le modèle binaural est une approximation ITD/ILD ; il ne réalise pas de convolution HRTF individualisée.
 
-### Stereo and binaural caveat
+## Hôte Android
 
-Stereo pan and orbit use simple channel weighting. The binaural option uses a deliberately simplified interaural time/level cue, not measured individualized HRTF convolution.
+Android est un hôte natif léger WebView. AndroidX WebViewAssetLoader fournit le HTML et son JavaScript depuis un origin HTTPS local. Les accès file/content sont désactivés. Le pont JavaScript expose uniquement l'ouverture SAF et la sauvegarde de documents, avec limites de transfert. L'application n'intègre pas de backend audio natif Oboe/C++.
 
-### Scientific boundaries
+## Évolutions natives futures — architecture séparée
 
-The initial repository bootstrap is not the previous multi-workspace Ω7.1 package. It does not claim to include its MLP anchor trainer, full HPSS implementation, federation of legacy editors or native Oboe DSP engine. Those features should only be merged when their actual source files are available and their tests can run in this repository.
+Ne pas remplacer le moteur Web actuel au fil de patches UI. Une éventuelle migration native doit être un module séparé :
+- `dsp-core` C++ pur : mapping, oscillateurs, enveloppes, panoramique et encodeur, indépendant d'Android ;
+- `audio-io-android` : Oboe/AAudio, audio focus, callbacks temps réel, buffers préalloués et zéro allocation dans le callback ;
+- `jni-bridge` : API Kotlin/JNI étroite avec ownership des buffers explicite ;
+- `dsp-reference` : vecteurs PCM de référence produits par le module JavaScript pour tests de parité ;
+- tests de latence, underrun, fréquence, RMS, peak, stabilité et mémoire sur appareils cibles.
 
-## Android architecture
+Les traitements lourds (FFT/HPSS/ML) doivent travailler hors callback audio, avec files SPSC et résultats publiés sans verrou bloquant dans le thread temps réel. Aucun moteur Oboe, MLP ou HPSS n'est fourni à ce stade.
 
-The Android module is a thin native WebView wrapper around the offline standalone asset, served by AndroidX WebViewAssetLoader on a local HTTPS origin. SAF provides user-mediated file selection, with a 32 MiB import guard. The web app remains the source of truth for the audio pipeline. This bootstrap Android wrapper is not a native Oboe implementation.
+## Reproductibilité et limites
+
+Les transformations DSP de référence sont centralisées dans `src/dsp.js`. `scripts/build-dsp.mjs` produit le runtime navigateur. Les tests Node importent les mêmes fonctions de production. Les contrôles automatisés ne certifient pas l'expérience sonore ni les interactions Android physiques.
