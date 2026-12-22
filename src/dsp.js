@@ -63,7 +63,7 @@ export async function renderAudio({imageData, width, height, options, sampleRate
     }
     const mono=Math.tanh(sum/rows*2.7)*state.gain;
     if(state.spatial==='stereo'){
-     const mid=(left+right)/(2*rows),side=(right-left)/(2*rows)*(state.width??1);
+     const mid=(left+right)/(2*rows),side=(right-left)/(rows)*(state.width??1);
      L[n]=Math.tanh((mid-side*.5)*5)*state.gain;
      R[n]=Math.tanh((mid+side*.5)*5)*state.gain;
     }else{
