@@ -97,14 +97,13 @@ export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!Number.isInteger(sampleRate)||sampleRate<=0||sampleRate>192000)throw new RangeError('Invalid sample rate');
  const n=left.length,bytes=44+n*4;
  if(!Number.isSafeInteger(bytes)||bytes>0xffffffff)throw new RangeError('WAV exceeds RIFF size limit');
- if(bytes-8>0xffffffff)throw new RangeError('WAV exceeds RIFF size limit');
  const buffer=new ArrayBuffer(bytes),view=new DataView(buffer);
  const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i))};
  write(0,'RIFF');view.setUint32(4,bytes-8,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,2,true);view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*4,true);view.setUint16(32,4,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,n*4,true);
  let offset=44;for(let i=0;i<n;i++)for(const sample of [left[i],right[i]]){const value=clamp(Number.isFinite(sample)?sample:0,-1,1);view.setInt16(offset,value<0?value*32768:value*32767,true);offset+=2}
  return buffer;
 }
-export export function fftRadix2(real,imag){
+export function fftRadix2(real,imag){
  const n=real.length;if(n<2||(n&(n-1))!==0||imag.length!==n)throw new RangeError('FFT buffers must have equal power-of-two lengths');
  let j=0;for(let i=1;i<n;i++){let bit=n>>1;while(j&bit){j^=bit;bit>>=1;}j^=bit;if(i<j){let t=real[i];real[i]=real[j];real[j]=t;t=imag[i];imag[i]=imag[j];imag[j]=t;}}
  for(let len=2;len<=n;len<<=1){const angle=-2*Math.PI/len,stepR=Math.cos(angle),stepI=Math.sin(angle),half=len>>1;for(let base=0;base<n;base+=len){let wr=1,wi=0;for(let k=0;k<half;k++){const even=base+k,odd=even+half,vr=real[odd]*wr-imag[odd]*wi,vi=real[odd]*wi+imag[odd]*wr,ur=real[even],ui=imag[even];real[even]=ur+vr;imag[even]=ui+vi;real[odd]=ur-vr;imag[odd]=ui-vi;const nextR=wr*stepR-wi*stepI;wi=wr*stepI+wi*stepR;wr=nextR;}}}
