@@ -1,4 +1,4 @@
-// Pure DSP implementation shared by the standalone app and Node QA.
+// Shared DSP implementation. This file is also transformed into the browser bundle by scripts/build-dsp.mjs.
 const DEFAULT_SAMPLE_RATE = 48000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
