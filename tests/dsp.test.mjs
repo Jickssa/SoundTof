@@ -101,3 +101,13 @@ test('STFT handles buffers shorter than one window without NaN',()=>{
  assert.equal(out.frames,1);assert.equal(out.rows,129);
  assert.ok([...out.arr].every(Number.isFinite));
 });
+
+test('STFT analysis includes right-only stereo content',()=>{
+ const n=1024,bin=128,left=new Float32Array(n),right=new Float32Array(n);
+ for(let i=0;i<n;i++)right[i]=Math.sin(2*Math.PI*bin*i/n);
+ const out=analyzeStft(left,right,n,48000);
+ let peakBin=-1,peakValue=-1;
+ for(let k=0;k<out.rows;k++){const value=out.arr[k];if(value>peakValue){peakValue=value;peakBin=k}}
+ assert.equal(peakBin,bin);
+ assert.ok(peakValue>0);
+});
