@@ -89,8 +89,8 @@ test('STFT preserves every positive-frequency bin up to Nyquist',()=>{
  const n=4096,pcm=new Float32Array(12000);
  for(let i=0;i<pcm.length;i++)pcm[i]=Math.sin(2*Math.PI*18000*i/48000);
  const out=analyzeStft(pcm,pcm,4096,48000);
- assert.equal(out.rows,2048);assert.equal(out.rows-1,2047);
- assert.equal((out.rows-1)*48000/4096,23988.28125);
+ assert.equal(out.rows,2049);assert.equal(out.rows-1,2048);
+ assert.equal((out.rows-1)*48000/4096,24000);
  assert.equal(out.nyquist,24000);
  assert.equal(out.arr.length,out.rows*out.frames);
 });
@@ -98,6 +98,6 @@ test('STFT preserves every positive-frequency bin up to Nyquist',()=>{
 test('STFT handles buffers shorter than one window without NaN',()=>{
  const pcm=new Float32Array(80);pcm[20]=1;
  const out=analyzeStft(pcm,pcm,256,48000);
- assert.equal(out.frames,1);assert.equal(out.rows,128);
+ assert.equal(out.frames,1);assert.equal(out.rows,129);
  assert.ok([...out.arr].every(Number.isFinite));
 });
