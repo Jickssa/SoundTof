@@ -14,7 +14,6 @@
 From the repository root:
 
 ```bash
-npm ci
 npm run build
 node scripts/prepare-android.mjs
 ```
@@ -30,7 +29,24 @@ gradle --no-daemon --stacktrace assembleDebug
 
 Output: `android/app/build/outputs/apk/debug/app-debug.apk`. This is a debug build and must not be distributed as a production release.
 
-GitHub Actions runs Node verification and tests, then assembles and uploads a debug APK. A successful build validates Kotlin/Gradle compilation and asset packaging only.
+GitHub Actions runs Node verification/tests, assembles and uploads a debug APK, and starts an API 35 Google APIs emulator for the instrumented WebView-host tests. Those tests check local asset/runtime loading and the exposed bridge surface; they do not exercise full SAF providers or Android audio focus. A successful APK build validates Kotlin/Gradle compilation and asset packaging only.
+
+## Instrumented tests
+
+To run locally, first boot an API 35 emulator and confirm it is visible:
+
+```bash
+adb devices
+```
+
+Then run:
+
+```bash
+cd android
+gradle --no-daemon connectedDebugAndroidTest
+```
+
+GitHub Actions provisions the emulator with `reactivecircus/android-emulator-runner` (API 35, Google APIs, x86_64). A direct `connectedDebugAndroidTest` call without a booted device fails with `No connected devices`; it does not count as a test execution.
 
 ## Release signing
 
@@ -53,7 +69,7 @@ Test on at least API 26, a recent API 35 device/emulator, and target ARM64 hardw
 - Base64 transfer with file sizes at, below and above 32 MiB;
 - WAV, PNG, CSV and JSON export via ACTION_CREATE_DOCUMENT;
 - write cancellation, provider write failures and process recreation during picker;
-- audio focus loss/gain, phone call, notification, route changes and backgrounding;
+- audio focus loss/gain, phone call, notification, route changes and backgrounding (explicit Android AudioFocusRequest integration is not yet implemented);
 - play/pause/seek/stop and playback-volume changes;
 - orientation, memory pressure and process death;
 - WebView security: no remote navigation, file/content access or arbitrary bridge method exposure.
