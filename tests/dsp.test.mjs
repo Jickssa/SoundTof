@@ -57,10 +57,13 @@ test('vertical spectrum and spatial sweep use distinct production render paths',
 
 test('stereo width changes side energy while retaining stereo output',async()=>{
  const im=image(20,12,(x,y)=>[80+x*7,90+y*9,130,255]);
- const zero=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:0}),sampleRate:8000});
- const wide=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:2}),sampleRate:8000});
- const sideEnergy=({left,right})=>{let e=0;for(let i=0;i<left.length;i++)e+=(right[i]-left[i])**2;return e};
- assert.ok(sideEnergy(wide)>sideEnergy(zero));
+ const zero=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:0,spatial:'stereo',orbit:0}),sampleRate:8000});
+ const wide=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:2,spatial:'stereo',orbit:0}),sampleRate:8000});
+ const difference=({left,right})=>{let e=0;for(let i=0;i<left.length;i++)e+=(right[i]-left[i])**2;return e};
+ const energy=({left,right})=>{let e=0;for(let i=0;i<left.length;i++)e+=left[i]*left[i]+right[i]*right[i];return e};
+ assert.ok(energy(wide)>0&&energy(zero)>0);
+ assert.notEqual(energy(wide),energy(zero));
+ assert.ok(difference(wide)>difference(zero));
 });
 
 test('WAV encoder writes valid stereo PCM16 RIFF header and samples',()=>{
