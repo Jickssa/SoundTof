@@ -24,7 +24,6 @@ class MainActivity : ComponentActivity() {
     @Volatile private var pendingSaveName = "soundtof-export.bin"
     @Volatile private var pendingSaveMime = "application/octet-stream"
     @Volatile private var pendingSaveBytes: ByteArray? = null
-    private var imageTransferMime = "image/jpeg"
     @Volatile private var exportPickerOpen = false
 
     private val openImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -122,28 +121,55 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(Bridge(), "SoundTofNative")
         }
         setContentView(webView)
-        webView.loadUrl("https://appassets.androidplatform.net/assets/SoundTof-Standalone.html")
+        if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
+            // WebView state restored; the document remains same-origin and local-only.
+        } else {
+            webView.loadUrl("https://appassets.androidplatform.net/assets/SoundTof-Standalone.html")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        webView.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onPause() {
+        webView.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
     }
 
     inner class Bridge {
         @JavascriptInterface
         fun openImagePicker() {
-            runOnUiThread { openImage.launch(arrayOf("image/*")) }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) openImage.launch(arrayOf("image/*"))
+            }
         }
 
         @JavascriptInterface
         fun beginSave(name: String, mime: String) {
-            pendingSaveName = name.take(180).ifBlank { "soundtof-export.bin" }
-            pendingSaveMime = mime.take(120).ifBlank { "application/octet-stream" }
-            pendingSaveBytes = null
+            require(name.isNotBlank() && name.length <= 180) { "Invalid export filename" }
+            require(mime.isNotBlank() && mime.length <= 120 && mime.contains('/')) { "Invalid export MIME type" }
             synchronized(saveLock) {
-                check(saveBuffer == null && pendingSaveBytes == null && !exportPickerOpen) { "An export is already in progress" }
+                check(saveBuffer == null && pendingSaveBytes == null && !exportPickerOpen) {
+                    "An export is already in progress"
+                }
+                pendingSaveName = name.substringAfterLast('/').substringAfterLast('\\').take(180)
+                    .ifBlank { "soundtof-export.bin" }
+                pendingSaveMime = mime.take(120)
                 saveBuffer = ByteArrayOutputStream()
             }
         }
 
         @JavascriptInterface
         fun appendSaveChunk(base64: String) {
+            require(base64.isNotEmpty() && base64.length <= 64 * 1024 * 2) { "Invalid export chunk size" }
+            require(base64.length % 4 == 0) { "Base64 chunk must be four-character aligned" }
             val chunk = Base64.decode(base64, Base64.NO_WRAP)
             synchronized(saveLock) {
                 val buffer = saveBuffer ?: error("No active export")
@@ -164,6 +190,11 @@ class MainActivity : ComponentActivity() {
             pendingSaveBytes = bytes
             exportPickerOpen = true
             runOnUiThread {
+                if (isFinishing || isDestroyed) {
+                    pendingSaveBytes = null
+                    exportPickerOpen = false
+                    return@runOnUiThread
+                }
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = pendingSaveMime
@@ -178,10 +209,12 @@ class MainActivity : ComponentActivity() {
     @Volatile private var saveBuffer: ByteArrayOutputStream? = null
 
     override fun onDestroy() {
+        synchronized(saveLock) { saveBuffer = null }
+        pendingSaveBytes = null
         webView.removeJavascriptInterface("SoundTofNative")
         webView.stopLoading()
         webView.destroy()
-        io.shutdown()
+        io.shutdownNow()
         super.onDestroy()
     }
 
