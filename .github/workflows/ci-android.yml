@@ -20,6 +20,7 @@ jobs:
   android:
     name: Build debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: verify
     steps:
       - name: Check release signing secrets
@@ -75,6 +76,7 @@ jobs:
   instrumented:
     name: Android emulator instrumentation
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     needs: verify
     steps:
       - uses: actions/checkout@v4
