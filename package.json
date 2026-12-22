@@ -1,0 +1,15 @@
+{
+  "name": "soundtof",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "npm run build:dsp && node scripts/verify.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build": "npm run verify && npm test",
+    "build:dsp": "node scripts/build-dsp.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

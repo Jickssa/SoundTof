@@ -1,0 +1,206 @@
+name: CI and Android APK
+concurrency:
+  group: soundtof-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+on:
+  push:
+    branches: [main, "release/**", "audit/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Verify standalone
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run build
+  android:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: verify
+    steps:
+      - name: Check release signing secrets
+        id: check-secrets
+        shell: bash
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KS" && -n "$KSP" && -n "$ALIAS" && -n "$KP" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Release skipped: Android signing secrets are not fully configured."
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+      - name: Install Android SDK
+        run: yes | sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build DSP runtime and prepare Android assets
+        run: |
+          npm run build:dsp
+          node scripts/prepare-android.mjs
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        working-directory: android
+        timeout-minutes: 20
+        run: gradle --no-daemon --stacktrace --info assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: soundtof-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+  instrumented:
+    name: Android emulator instrumentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+      - name: Build DSP runtime and prepare Android assets
+        run: |
+          npm run build:dsp
+          node scripts/prepare-android.mjs
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Boot Android API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            cd android
+            gradle --no-daemon --stacktrace connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.soundtof.app.MainActivityInstrumentedTest
+      - name: Publish Android test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-instrumented-test-results
+          path: android/app/build/reports/androidTests/connected/
+          if-no-files-found: warn
+          retention-days: 30
+  release:
+    name: Build signed release APK (secrets required)
+    needs: verify
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      signing-configured: ${{ steps.check-secrets.outputs.configured }}
+    steps:
+      - name: Check release signing secrets
+        id: check-secrets
+        shell: bash
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KS" && -n "$KSP" && -n "$ALIAS" && -n "$KP" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Release skipped: Android signing secrets are not fully configured."
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+      - name: Install Android SDK
+        run: yes | sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build DSP runtime and prepare Android assets
+        run: |
+          npm run build:dsp
+          node scripts/prepare-android.mjs
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Decode keystore in ephemeral runner directory
+        if: steps.check-secrets.outputs.configured == 'true'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/soundtof-release.jks"
+          chmod 600 "$RUNNER_TEMP/soundtof-release.jks"
+      - name: Assemble signed release
+        if: steps.check-secrets.outputs.configured == 'true'
+        working-directory: android
+        timeout-minutes: 20
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/soundtof-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace assembleRelease
+      - name: Verify release artifact exists
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: test -s android/app/build/outputs/apk/release/app-release.apk
+      - name: Upload signed release APK
+        if: steps.check-secrets.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: soundtof-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Delete temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/soundtof-release.jks"
