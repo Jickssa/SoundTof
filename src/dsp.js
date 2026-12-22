@@ -21,6 +21,7 @@ async function renderAudio({imageData, width, height, options, sampleRate=48000,
  const state=createSonificationState(options); const cols=width, rows=height, data=imageData; const SR=sampleRate;
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||!imageData||imageData.length!==width*height*4)throw new RangeError('Image data dimensions do not match RGBA buffer');
  if(!Number.isFinite(sampleRate)||sampleRate<8000||sampleRate>192000)throw new RangeError('Unsupported render sample rate');
+ if(!Number.isInteger(SR)||SR<8000||SR>192000)throw new RangeError('Unsupported render sample rate');
  const duration=state.duration;
  const samples=Math.round(duration*SR);
  const L=new Float32Array(samples),R=new Float32Array(samples);
