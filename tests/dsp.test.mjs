@@ -32,7 +32,7 @@ test('frequency mapping production implementation: finite, bounded, monotonic',(
 test('renderAudio rejects invalid shapes and unsafe parameters',async()=>{
  const im=image();
  await assert.rejects(()=>renderAudio({imageData:im.data,width:im.width,height:im.height+1,options:settings()}),/dimensions/);
- await assert.rejects(()=>renderAudio({imageData:im.data,width:im.width,height:im.height,options:settings({fmax:30000})}),/Nyquist/);
+ await assert.rejects(()=>renderAudio({imageData:im.data,width:im.width,height:im.height,options:settings({fmax:30000})}),/24000 Hz/);
  assert.throws(()=>createSonificationState(settings({mode:'ghost'})),/mode/);
 });
 
@@ -47,7 +47,7 @@ test('renderer produces finite bounded PCM at exact duration',async()=>{
 test('vertical spectrum and spatial sweep use distinct production render paths',async()=>{
  const im=image(24,12,(x,y)=>[40+y*15,80+x*5,130,255]);
  const common=settings({duration:1,spatial:'orbit'});
- const spectral=await renderAudio({imageData:im.data,width:24,height:12,options:common,sampleRate:2000});
+ const spectral=await renderAudio({imageData:im.data,width:24,height:12,options:common,sampleRate:8000});
  const vertical=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vertical'},sampleRate:2000});
  const sweep=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vo'},sampleRate:2000});
  const energy=a=>rms(a.left)+rms(a.right);
