@@ -43,11 +43,22 @@ class MainActivityInstrumentedTest {
         return result.get().orEmpty()
     }
 
+    private fun waitForPage(webView: WebView) {
+        val deadline = System.currentTimeMillis() + 20_000
+        var state = ""
+        while (System.currentTimeMillis() < deadline) {
+            state = evaluate(webView, "document.readyState")
+            if (state == "\"complete\"") return
+            Thread.sleep(100)
+        }
+        assertEquals("\"complete\"", state)
+    }
+
     @Test
     fun loadsLocalHtmlAndDspRuntimeWithoutNetwork() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val webView = findWebView(scenario)
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            waitForPage(webView)
             val title = evaluate(webView, "document.title")
             assertTrue(title.contains("SoundTof"))
             val engine = evaluate(webView, "typeof window.SoundTofDSP + ':' + typeof window.SoundTofDSP.renderAudio")
@@ -61,6 +72,7 @@ class MainActivityInstrumentedTest {
     fun bridgeExposesOnlyExpectedPublicMethods() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val webView = findWebView(scenario)
+            waitForPage(webView)
             val bridge = evaluate(webView, "typeof window.SoundTofNative.openImagePicker + ':' + typeof window.SoundTofNative.beginSave + ':' + typeof window.SoundTofNative.finishSave")
             assertEquals("\"function:function:function\"", bridge)
             val forbidden = evaluate(webView, "typeof window.SoundTofNative.getFiles + ':' + typeof window.SoundTofNative.eval")
@@ -72,8 +84,39 @@ class MainActivityInstrumentedTest {
     fun outsideNavigationIsNotAllowed() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val webView = findWebView(scenario)
-            val url = evaluate(webView, "location.href")
-            assertTrue(url.contains("appassets.androidplatform.net"))
+            waitForPage(webView)
+            val initialOrigin = evaluate(webView, "location.origin")
+            evaluate(webView, "window.location.href='https://example.invalid'; 'attempted'")
+            Thread.sleep(750)
+            val currentOrigin = evaluate(webView, "location.origin")
+            assertEquals(initialOrigin, currentOrigin)
+            assertTrue(currentOrigin.contains("appassets.androidplatform.net"))
         }
     }
 }
+
+    @Test
+    fun bridgeRejectsInvalidMimeAndUnalignedBase64() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val bridge = activity.Bridge()
+                var mimeRejected = false
+                try {
+                    bridge.beginSave("soundtof.wav", "audio")
+                } catch (_: IllegalArgumentException) {
+                    mimeRejected = true
+                }
+                assertTrue("MIME without a type/subtype separator must be rejected", mimeRejected)
+
+                bridge.beginSave("soundtof.wav", "audio/wav")
+                var base64Rejected = false
+                try {
+                    bridge.appendSaveChunk("abc")
+                } catch (_: IllegalArgumentException) {
+                    base64Rejected = true
+                }
+                assertTrue("Unaligned Base64 chunk must be rejected", base64Rejected)
+                bridge.appendSaveChunk("AQID")
+            }
+        }
+    }
