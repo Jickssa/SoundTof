@@ -99,12 +99,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Run Android instrumented tests
-        working-directory: android
-        timeout-minutes: 30
-        run: gradle --no-daemon --stacktrace connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.soundtof.app.MainActivityInstrumentedTest
-        env:
-          ANDROID_SERIAL: emulator-5554
+      - name: Boot Android API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            cd android
+            gradle --no-daemon --stacktrace connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.soundtof.app.MainActivityInstrumentedTest
       - name: Publish Android test results
         if: always()
         uses: actions/upload-artifact@v4
