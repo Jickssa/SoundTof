@@ -48,8 +48,8 @@ test('vertical spectrum and spatial sweep use distinct production render paths',
  const im=image(24,12,(x,y)=>[40+y*15,80+x*5,130,255]);
  const common=settings({duration:1,spatial:'orbit'});
  const spectral=await renderAudio({imageData:im.data,width:24,height:12,options:common,sampleRate:8000});
- const vertical=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vertical'},sampleRate:2000});
- const sweep=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vo'},sampleRate:2000});
+ const vertical=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vertical'},sampleRate:8000});
+ const sweep=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vo'},sampleRate:8000});
  const energy=a=>rms(a.left)+rms(a.right);
  assert.notEqual(energy(spectral),energy(vertical));
  assert.notEqual(energy(spectral),energy(sweep));
@@ -57,8 +57,8 @@ test('vertical spectrum and spatial sweep use distinct production render paths',
 
 test('stereo width changes side energy while retaining stereo output',async()=>{
  const im=image(20,12,(x,y)=>[80+x*7,90+y*9,130,255]);
- const zero=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:0}),sampleRate:2000});
- const wide=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:2}),sampleRate:2000});
+ const zero=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:0}),sampleRate:8000});
+ const wide=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:2}),sampleRate:8000});
  const sideEnergy=({left,right})=>{let e=0;for(let i=0;i<left.length;i++)e+=(right[i]-left[i])**2;return e};
  assert.ok(sideEnergy(wide)>sideEnergy(zero));
 });
