@@ -1,77 +1,101 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  freqMap,renderAudio,encodeWav,fftRadix2,analyzeStft,createSonificationState
+} from '../src/dsp-browser.js';
 
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-const mel = x => 2595 * Math.log10(1 + x / 700);
-const hz = m => 700 * (10 ** (m / 2595) - 1);
-const bark = x => 13 * Math.atan(0.00076 * x) + 3.5 * Math.atan((x / 7500) ** 2);
-
-function frequency(y, height, low, high, scale) {
-  const t = 1 - y / Math.max(1, height - 1);
-  let value;
-  if (scale === 'linear') {
-    value = low + (high - low) * t;
-  } else if (scale === 'mel') {
-    value = hz(mel(low) + (mel(high) - mel(low)) * t);
-  } else if (scale === 'bark') {
-    const target = bark(low) + (bark(high) - bark(low)) * t;
-    let a = low, b = high;
-    for (let i = 0; i < 40; i++) {
-      const mid = (a + b) / 2;
-      if (bark(mid) < target) a = mid;
-      else b = mid;
-    }
-    value = (a + b) / 2;
-  } else {
-    const safeLow = Math.max(low, 1);
-    value = safeLow * Math.pow(high / safeLow, t);
-  }
-  return clamp(value, scale === 'log' ? Math.max(1, low) : low, high);
+const settings=(overrides={})=>({
+ mode:'spectral',scale:'linear',duration:1,fmin:100,fmax:8000,contrast:1,gamma:1,
+ gain:.8,pitch:0,volume:.85,spatial:'stereo',width:1,orbit:0,...overrides
+});
+function image(width=16,height=8,fn=(x,y)=>[180,150,110,255]){
+ const data=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++)data.set(fn(x,y),(y*width+x)*4);
+ return {width,height,data};
 }
+function rms(a){let s=0;for(const x of a)s+=x*x;return Math.sqrt(s/a.length)}
+function peak(a){let p=0;for(const x of a)p=Math.max(p,Math.abs(x));return p}
 
-test('linear, Mel, Bark and logarithmic scales stay finite and bounded', () => {
-  for (const scale of ['linear', 'mel', 'bark', 'log']) {
-    for (const low of [0, 100]) {
-      for (let y = 0; y < 100; y++) {
-        const f = frequency(y, 100, low, 8000, scale);
-        assert.ok(Number.isFinite(f), scale + ' finite at y=' + y + ' f=' + f);
-        assert.ok(f >= (scale === 'log' ? Math.max(1, low) : low) && f <= 8000,
-          scale + ' bounded at y=' + y + ' f=' + f);
-      }
-    }
+test('frequency mapping production implementation: finite, bounded, monotonic',()=>{
+ for(const scale of ['linear','log','mel','bark']){
+  let prev=Infinity;
+  for(let y=0;y<100;y++){
+   const f=freqMap(y,100,{fmin:0,fmax:8000,scale});
+   assert.ok(Number.isFinite(f));assert.ok(f>= (scale==='log'?1:0)&&f<=8000);
+   assert.ok(f<=prev+1e-8);prev=f;
   }
+ }
+ assert.equal(freqMap(0,100,{fmin:100,fmax:9000,scale:'linear'}),9000);
+ assert.equal(freqMap(99,100,{fmin:100,fmax:9000,scale:'linear'}),100);
 });
 
-test('all frequency scales are monotonic from top to bottom', () => {
-  for (const scale of ['linear', 'mel', 'bark', 'log']) {
-    let previous = Infinity;
-    for (let y = 0; y < 100; y++) {
-      const f = frequency(y, 100, 100, 8000, scale);
-      assert.ok(f <= previous + 1e-6, scale + ' monotonic');
-      previous = f;
-    }
-  }
+test('renderAudio rejects invalid shapes and unsafe parameters',async()=>{
+ const im=image();
+ await assert.rejects(()=>renderAudio({imageData:im.data,width:im.width,height:im.height+1,options:settings()}),/dimensions/);
+ await assert.rejects(()=>renderAudio({imageData:im.data,width:im.width,height:im.height,options:settings({fmax:30000})}),/Nyquist/);
+ assert.throws(()=>createSonificationState(settings({mode:'ghost'})),/mode/);
 });
 
-test('pitch shift uses semitone ratio', () => {
-  for (let semitones = -24; semitones <= 24; semitones++) {
-    const ratio = 2 ** (semitones / 12);
-    assert.ok(Number.isFinite(ratio) && ratio > 0);
-    assert.ok(Math.abs((440 * ratio) / ratio - 440) < 1e-9);
-  }
+test('renderer produces finite bounded PCM at exact duration',async()=>{
+ const im=image();
+ const result=await renderAudio({imageData:im.data,width:im.width,height:im.height,options:settings(),sampleRate:8000});
+ assert.equal(result.left.length,8000);assert.equal(result.right.length,8000);
+ assert.ok(peak(result.left)<=1);assert.ok(peak(result.right)<=1);
+ assert.ok([...result.left,...result.right].every(Number.isFinite));
 });
 
-test('gain bounds never exceed configured unity range', () => {
-  for (let percent = 0; percent <= 100; percent++) {
-    const gain = clamp(percent / 100, 0, 1);
-    assert.ok(gain >= 0 && gain <= 1);
-  }
+test('vertical spectrum and spatial sweep use distinct production render paths',async()=>{
+ const im=image(24,12,(x,y)=>[40+y*15,80+x*5,130,255]);
+ const common=settings({duration:1,spatial:'orbit'});
+ const spectral=await renderAudio({imageData:im.data,width:24,height:12,options:common,sampleRate:2000});
+ const vertical=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vertical'},sampleRate:2000});
+ const sweep=await renderAudio({imageData:im.data,width:24,height:12,options:{...common,mode:'vo'},sampleRate:2000});
+ const energy=a=>rms(a.left)+rms(a.right);
+ assert.notEqual(energy(spectral),energy(vertical));
+ assert.notEqual(energy(spectral),energy(sweep));
 });
 
-test('WAV stereo PCM header arithmetic is consistent', () => {
-  const frames = 48000, channels = 2, bits = 16, blockAlign = channels * bits / 8;
-  const dataBytes = frames * blockAlign;
-  assert.equal(blockAlign, 4);
-  assert.equal(48000 * blockAlign, 192000);
-  assert.equal(44 + dataBytes, 192044);
+test('stereo width changes side energy while retaining stereo output',async()=>{
+ const im=image(20,12,(x,y)=>[80+x*7,90+y*9,130,255]);
+ const zero=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:0}),sampleRate:2000});
+ const wide=await renderAudio({imageData:im.data,width:20,height:12,options:settings({width:2}),sampleRate:2000});
+ const sideEnergy=({left,right})=>{let e=0;for(let i=0;i<left.length;i++)e+=(right[i]-left[i])**2;return e};
+ assert.ok(sideEnergy(wide)>sideEnergy(zero));
+});
+
+test('WAV encoder writes valid stereo PCM16 RIFF header and samples',()=>{
+ const wav=encodeWav(new Float32Array([-1,0,1]),new Float32Array([1,0,-1]),48000);
+ const v=new DataView(wav);
+ assert.equal(wav.byteLength,56);
+ const tag=o=>String.fromCharCode(...new Uint8Array(wav,o,4));
+ assert.equal(tag(0),'RIFF');assert.equal(tag(8),'WAVE');assert.equal(tag(36),'data');
+ assert.equal(v.getUint32(4,true),48);assert.equal(v.getUint32(40,true),12);
+ assert.equal(v.getUint32(24,true),48000);assert.equal(v.getUint16(22,true),2);
+ assert.equal(v.getInt16(44,true),-32768);assert.equal(v.getInt16(46,true),32767);
+});
+
+test('radix-2 FFT places a unit cosine at its expected bin',()=>{
+ const n=256,k=13,re=new Float64Array(n),im=new Float64Array(n);
+ for(let i=0;i<n;i++)re[i]=Math.cos(2*Math.PI*k*i/n);
+ fftRadix2(re,im);
+ let max=0,index=-1;
+ for(let i=0;i<n/2;i++){const m=Math.hypot(re[i],im[i]);if(m>max){max=m;index=i}}
+ assert.equal(index,k);assert.ok(Math.abs(max-n/2)<1e-6);
+});
+
+test('STFT preserves every positive-frequency bin up to Nyquist',()=>{
+ const n=4096,pcm=new Float32Array(12000);
+ for(let i=0;i<pcm.length;i++)pcm[i]=Math.sin(2*Math.PI*18000*i/48000);
+ const out=analyzeStft(pcm,pcm,4096,48000);
+ assert.equal(out.rows,2048);assert.equal(out.rows-1,2047);
+ assert.equal((out.rows-1)*48000/4096,23988.28125);
+ assert.equal(out.nyquist,24000);
+ assert.equal(out.arr.length,out.rows*out.frames);
+});
+
+test('STFT handles buffers shorter than one window without NaN',()=>{
+ const pcm=new Float32Array(80);pcm[20]=1;
+ const out=analyzeStft(pcm,pcm,256,48000);
+ assert.equal(out.frames,1);assert.equal(out.rows,128);
+ assert.ok([...out.arr].every(Number.isFinite));
 });
