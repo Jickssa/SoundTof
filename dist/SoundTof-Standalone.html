@@ -124,6 +124,7 @@ function currentPosition(){
 }
 function stop(){
  if(source){const oldSource=source;source=null;try{oldSource.stop()}catch{}oldSource.disconnect()}
+ if(playbackGain){try{playbackGain.disconnect()}catch{}playbackGain=null}
  if(transportTimer){clearInterval(transportTimer);transportTimer=null}
  playing=false;playOffset=0;$('progress').style.width='0%';
 }
@@ -204,7 +205,7 @@ function stft(){
 $('analyze').onclick=stft;$('csv').onclick=()=>{if(!analysis)return;let s='frame,time_s,bin,frequency_hz,log_magnitude\n';for(let t=0;t<analysis.frames;t++)for(let k=0;k<analysis.rows;k++)s+=t+','+(t*analysis.hop/SR).toFixed(6)+','+k+','+(k*SR/analysis.N).toFixed(3)+','+analysis.arr[t*analysis.rows+k].toFixed(7)+'\n';download(new Blob([s],{type:'text/csv'}),'soundtof-spectrogram.csv')};$('png').onclick=()=>new Promise(resolve=>$('spectrogram').toBlob(b=>{download(b,'soundtof-spectrogram.png');resolve()}));
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',p.id!==b.dataset.tab))});
 const bind=(id,key,fn)=>$(id).addEventListener('input',e=>{const v=Number(e.target.value);state[key]=fn?fn(v):v;const out=$(id+'v');if(out)out.textContent=id==='gain'?v+'%':id==='pitch'?v+' st':id==='fmin'||id==='fmax'?v+' Hz':id==='width'?v+'%':id==='orbit'?v+'%':id==='blend'?v+'%':v.toFixed(2)});
-bind('duration','duration');bind('fmin','fmin');bind('fmax','fmax');bind('contrast','contrast');bind('gamma','gamma');bind('gain','gain',v=>v/100);bind('volume','volume',v=>{const value=clamp(v/100,0,1);if(playbackGain&&audioCtx)playbackGain.gain.setTargetAtTime(value,audioCtx.currentTime,.015);return value});bind('pitch','pitch');bind('width','width',v=>v/100);bind('orbit','orbit');
+bind('duration','duration');bind('fmin','fmin',v=>{state.fmin=Math.min(v,state.fmax-1);return state.fmin});bind('fmax','fmax',v=>{state.fmax=Math.max(v,state.fmin+1);return state.fmax});bind('contrast','contrast');bind('gamma','gamma');bind('gain','gain',v=>v/100);bind('volume','volume',v=>{const value=clamp(v/100,0,1);if(playbackGain&&audioCtx)playbackGain.gain.setTargetAtTime(value,audioCtx.currentTime,.015);return value});bind('pitch','pitch');bind('width','width',v=>v/100);bind('orbit','orbit');
 $('mode').onchange=e=>state.mode=e.target.value;$('scale').onchange=e=>state.scale=e.target.value;$('spatialMode').onchange=e=>state.spatial=e.target.value;
 $('volume').dispatchEvent(new Event('input'));
 $('image').addEventListener('pointermove',e=>{const r=$('image').getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1),y=clamp((e.clientY-r.top)/r.height,0,1),f=freqMap(y,100);$('cursorReadout').textContent='x '+x.toFixed(3)+' · y '+y.toFixed(3)+' · t '+(x*state.duration).toFixed(2)+' s · f '+f.toFixed(1)+' Hz'});
