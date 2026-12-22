@@ -1,8 +1,9 @@
 // Shared DSP implementation. This file is also transformed into the browser bundle by scripts/build-dsp.mjs.
 const DEFAULT_SAMPLE_RATE = 48000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
-export function freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
+freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
 function createSonificationState(options){
  const state={...options};
  const required=['duration','fmin','fmax','contrast','gamma','gain','pitch','volume','spatial','width','orbit','mode','scale'];
@@ -90,8 +91,6 @@ async function renderAudio({imageData, width, height, options, sampleRate=48000,
   throw error;
  }
 }
-export {renderAudio};
-
 export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!left||!right||left.length!==right.length)throw new RangeError('Stereo PCM channels must have the same length');
  if(!Number.isInteger(sampleRate)||sampleRate<=0)throw new RangeError('Invalid sample rate');
@@ -116,3 +115,7 @@ export function analyzeStft(left,right,fftSize,sampleRate=DEFAULT_SAMPLE_RATE){
  for(let frame=0;frame<frames;frame++){const start=frame*hop;for(let i=0;i<n;i++){const window=.5-.5*Math.cos(2*Math.PI*i/(n-1));real[i]=(left[start+i]||0)*window;imag[i]=0;}fftRadix2(real,imag);for(let bin=0;bin<rows;bin++)values[frame*rows+bin]=Math.log1p(Math.hypot(real[bin],imag[bin])/n);}
  return {N:n,hop,frames,rows,arr:values,sampleRate,nyquist:sampleRate/2};
 }
+
+const api={freqMap,renderAudio,encodeWav,fftRadix2,analyzeStft,createSonificationState,DEFAULT_SAMPLE_RATE};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+if(typeof globalThis!=='undefined')globalThis.SoundTofDSP=api;
