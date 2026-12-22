@@ -109,7 +109,7 @@ export function fftRadix2(real,imag){
  for(let len=2;len<=n;len<<=1){const angle=-2*Math.PI/len,stepR=Math.cos(angle),stepI=Math.sin(angle),half=len>>1;for(let base=0;base<n;base+=len){let wr=1,wi=0;for(let k=0;k<half;k++){const even=base+k,odd=even+half,vr=real[odd]*wr-imag[odd]*wi,vi=real[odd]*wi+imag[odd]*wr,ur=real[even],ui=imag[even];real[even]=ur+vr;imag[even]=ui+vi;real[odd]=ur-vr;imag[odd]=ui-vi;const nextR=wr*stepR-wi*stepI;wi=wr*stepI+wi*stepR;wr=nextR;}}}
  return {real,imag};
 }
-export export function analyzeStft(left,right,fftSize,sampleRate=DEFAULT_SAMPLE_RATE){
+export function analyzeStft(left,right,fftSize,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!left||!right||left.length!==right.length)throw new RangeError('Stereo PCM channels must have the same length');
  if(![256,1024,4096].includes(fftSize))throw new RangeError('Unsupported FFT size');
  if(!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw new RangeError('Invalid STFT sample rate');
