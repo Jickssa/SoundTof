@@ -3,12 +3,22 @@ const DEFAULT_SAMPLE_RATE = 48000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
 export function freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
+function createSonificationState(options){
+ const state={...options};
+ const required=['duration','fmin','fmax','contrast','gamma','gain','pitch','volume','spatial','width','orbit','mode','scale'];
+ for(const key of required)if(!Number.isFinite(Number(state[key]))&& !['spatial','mode','scale'].includes(key))throw new RangeError('Invalid setting: '+key);
+ const low=Number(state.fmin),high=Number(state.fmax);
+ if(low<0||high<=low||high>24000)throw new RangeError('Frequency range must satisfy 0 ≤ minimum < maximum ≤ Nyquist');
+ state.duration=clamp(Number(state.duration),1,60);state.contrast=clamp(Number(state.contrast),.25,3);state.gamma=clamp(Number(state.gamma),.3,3);state.gain=clamp(Number(state.gain),0,1);state.pitch=clamp(Number(state.pitch),-24,24);state.width=clamp(Number(state.width),0,2);state.orbit=clamp(Number(state.orbit),-100,100);
+ if(!['spectral','vertical','rgb','contour','vo','music'].includes(state.mode))throw new RangeError('Unsupported sonification mode');
+ if(!['linear','log','mel','bark'].includes(state.scale))throw new RangeError('Unsupported frequency scale');
+ if(!['stereo','orbit','binaural'].includes(state.spatial))throw new RangeError('Unsupported spatial mode');
+ return state;
+}
 async function renderAudio({imageData, width, height, options, sampleRate=48000, onProgress=()=>{}, yieldControl=()=>Promise.resolve()}){
- const state={...options}; const cols=width, rows=height, data=imageData; const SR=sampleRate;
- if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!imageData||imageData.length!==width*height*4)throw new RangeError('Image data dimensions do not match RGBA buffer');
- const duration=clamp(Number(options.duration)||12,1,60);
- if(!Number.isFinite(state.fmin)||!Number.isFinite(state.fmax)||state.fmin<0||state.fmax<=state.fmin)throw new RangeError('Frequency bounds are invalid');
- if(!Number.isFinite(state.gain)||state.gain<0||state.gain>1||!Number.isFinite(state.pitch)||state.pitch < -48||state.pitch>48)throw new RangeError('Synthesis parameters are out of range');
+ const state=createSonificationState(options); const cols=width, rows=height, data=imageData; const SR=sampleRate;
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||!imageData||imageData.length!==width*height*4)throw new RangeError('Image data dimensions do not match RGBA buffer');
+ const duration=state.duration;
  const samples=Math.round(duration*SR);
  const L=new Float32Array(samples),R=new Float32Array(samples);
  const phase=new Float64Array(rows);
