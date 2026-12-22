@@ -18,21 +18,22 @@
 
 ## Quick start
 
-1. Open [the standalone application](dist/SoundTof-Standalone.html) in a current browser.
-2. Load an image or use the demo image.
+1. Keep `SoundTof-Standalone.html` and `SoundTof-DSP.js` in the same folder (the repository `dist/` folder already contains both).
+2. Open [the standalone application](dist/SoundTof-Standalone.html) in a current browser.
+3. Load an image or use the demo image.
 3. Adjust the mapping and synthesis controls.
 4. Generate, listen, analyze or export.
 
-No server is required for the standalone HTML.
+No server or CDN is required. Do not separate the HTML file from its DSP companion JavaScript file.
 
 ## Repository layout
 
-- `dist/`: runnable standalone application.
+- `dist/`: standalone HTML plus the required local `SoundTof-DSP.js` companion runtime.
 - `docs/`: user guide, scientific notes, architecture, QA and Android instructions.
 - `android/`: Android WebView host and Gradle configuration.
 - `.github/workflows/`: verification and Android debug build.
 - `scripts/`: asset preparation and validation.
-- `tests/`: automated DSP arithmetic tests.
+- `tests/`: automated tests against the production DSP implementation.
 
 ## Android build
 
@@ -48,7 +49,7 @@ This is experimental creative/research software, not a medical device and not a 
 
 ## Validation
 
-The GitHub Actions workflow runs the Node structural checks and tests, then builds and uploads the Android debug APK. Automated checks do not replace browser compatibility, audio quality or physical-device testing.
+The GitHub Actions workflow runs structural checks and DSP tests against the production module, builds the Android debug APK and provisions an API 35 emulator for WebView host instrumentation. The emulator tests cover local runtime loading and bridge exposure; they do not prove SAF provider interoperability, audio-focus behaviour, Bluetooth routing, thermal performance or physical-device stability.
 
 ## License
 
