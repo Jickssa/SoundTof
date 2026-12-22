@@ -1,4 +1,9 @@
 import fs from 'node:fs';
+import path from 'node:path';
 fs.mkdirSync('android/app/src/main/assets',{recursive:true});
-fs.copyFileSync('dist/SoundTof-Standalone.html','android/app/src/main/assets/SoundTof-Standalone.html');
-console.log('Android WebView asset synchronized.');
+for (const name of ['SoundTof-Standalone.html','SoundTof-DSP.js']) {
+  const source=path.join('dist',name);
+  if (!fs.existsSync(source)) throw new Error('Missing generated asset: '+source);
+  fs.copyFileSync(source,path.join('android/app/src/main/assets',name));
+}
+console.log('Android WebView HTML and DSP runtime synchronized.');
