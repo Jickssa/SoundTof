@@ -10,7 +10,7 @@ const checks=[
  ['Web Audio engine',/AudioContext/.test(html)],
  ['WAV delegates to canonical encoder',/encodeWav\(pcmL,pcmR,SR\)/.test(html)],
  ['STFT delegates to canonical analysis',/analyzeStft\(pcmL,pcmR,N,SR\)/.test(html)],
- ['all positive FFT bins exported',/const n=fftSize,hop=n>>2,[^;]*rows=n>>1/.test(read('src/dsp-browser.js'))],
+ ['all positive FFT bins exported',/const n=fftSize,hop=n>>2,[^;]*rows=\(n>>1\)\+1/.test(read('src/dsp-browser.js'))],
  ['shared renderer is used by UI',/renderAudio\(\{/.test(html)],
  ['playback gain node is retained and controlled',/playbackGain=audioCtx\.createGain\(\)/.test(html)&&/playbackGain\.gain\.setTargetAtTime/.test(html)],
  ['stereo width is used in renderer',/state\.width\?\?1/.test(read('src/dsp-browser.js'))],
