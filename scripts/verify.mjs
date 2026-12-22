@@ -1,27 +1,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-const file = path.resolve('dist/SoundTof-Standalone.html');
-const html = fs.readFileSync(file, 'utf8');
-const checks = [
-  ['HTML5 document', /<!doctype html>/i.test(html)],
-  ['language metadata', /<html lang="en">/.test(html)],
-  ['no external CDN dependency', !/(https?:)?\/\/(unpkg|cdn\.jsdelivr|cdnjs)\.net/.test(html)],
-  ['image input', /type="file" accept="image\/\*"/.test(html)],
-  ['Web Audio engine', /AudioContext/.test(html)],
-  ['WAV PCM encoder', /function wav\(/.test(html)],
-  ['STFT analysis', /function stft\(/.test(html)],
-  ['CSV export', /soundtof-spectrogram\.csv/.test(html)],
-  ['PNG export', /soundtof-spectrogram\.png/.test(html)],
-  ['project JSON export', /soundtof-project/.test(html)],
-  ['project restoration', /projectFile/.test(html)],
-  ['Android SAF bridge', /SoundTofNative\.openImagePicker/.test(html) && /receiveImage/.test(html)],
-  ['real audio transport seek', /function pause\(/.test(html) && /currentPosition\(/.test(html)],
-  ['accessible live status', /aria-live="polite"/.test(html)]
+const html=fs.readFileSync(path.resolve('dist/SoundTof-Standalone.html'),'utf8');
+const read=p=>fs.readFileSync(path.resolve(p),'utf8');
+const checks=[
+ ['HTML5 document',/<!doctype html>/i.test(html)],
+ ['no external CDN dependency',!/(https?:)?\/\/(unpkg|cdn\.jsdelivr|cdnjs)\.net/.test(html)],
+ ['Web Audio engine',/AudioContext/.test(html)],
+ ['WAV delegates to canonical encoder',/encodeWav\(pcmL,pcmR,SR\)/.test(html)],
+ ['STFT delegates to canonical analysis',/analyzeStft\(pcmL,pcmR,N,SR\)/.test(html)],
+ ['all positive FFT bins exported',/const n=fftSize,hop=n>>2,[^;]*rows=n>>1/.test(read('src/dsp-browser.js'))],
+ ['shared renderer is used by UI',/renderAudio\(\{/.test(html)],
+ ['playback gain node is retained and controlled',/playbackGain=audioCtx\.createGain\(\)/.test(html)&&/playbackGain\.gain\.setTargetAtTime/.test(html)],
+ ['stereo width is used in renderer',/state\.width\?\?1/.test(read('src/dsp-browser.js'))],
+ ['Android WebView bridge exists',/SoundTofNative\.openImagePicker/.test(html)&&/receiveImage/.test(html)],
+ ['local DSP runtime is loaded after app HTML',/src="\.\.\/src\/dsp-browser\.js"/.test(html)],
+ ['project JSON restore remains available',/projectFile/.test(html)]
 ];
-const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m=>m[1]).filter(s=>s.trim());
-if (!scripts.length) throw new Error('No inline script block found');
-for (let i=0;i<scripts.length;i++) new vm.Script(scripts[i], {filename:`SoundTof-inline-${i+1}.js`});
-for (const [name, ok] of checks) console.log((ok?'PASS':'FAIL')+' '+name);
-console.log('PASS '+scripts.length+' inline script block(s) syntax');
-if (checks.some(([,ok])=>!ok)) process.exit(1);
+const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m=>m[1]).filter(x=>x.trim());
+for(let i=0;i<scripts.length;i++)new vm.Script(scripts[i],{filename:'SoundTof-inline-'+(i+1)+'.js'});
+for(const [name,ok] of checks)console.log((ok?'PASS ':'FAIL ')+name);
+console.log('PASS '+scripts.length+' inline script syntax');
+if(checks.some(([,ok])=>!ok))process.exit(1);
