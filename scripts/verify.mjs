@@ -3,6 +3,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 const html=fs.readFileSync(path.resolve('dist/SoundTof-Standalone.html'),'utf8');
 const read=p=>fs.readFileSync(path.resolve(p),'utf8');
+const runtime=read('dist/SoundTof-DSP.js');
 const checks=[
  ['HTML5 document',/<!doctype html>/i.test(html)],
  ['no external CDN dependency',!/(https?:)?\/\/(unpkg|cdn\.jsdelivr|cdnjs)\.net/.test(html)],
@@ -14,7 +15,10 @@ const checks=[
  ['playback gain node is retained and controlled',/playbackGain=audioCtx\.createGain\(\)/.test(html)&&/playbackGain\.gain\.setTargetAtTime/.test(html)],
  ['stereo width is used in renderer',/state\.width\?\?1/.test(read('src/dsp-browser.js'))],
  ['Android WebView bridge exists',/SoundTofNative\.openImagePicker/.test(html)&&/receiveImage/.test(html)],
- ['local DSP runtime is loaded after app HTML',/src="\.\.\/src\/dsp-browser\.js"/.test(html)],
+ ['local DSP runtime loads before app initialization',html.indexOf('src="SoundTof-DSP.js"')<html.indexOf("(()=>{'use strict';")],
+ ['runtime file is present and non-empty',runtime.length>1000],
+ ['runtime includes production renderer',runtime.includes('function renderAudio')],
+ ['frequency readout follows selected mapping',html.includes('freqMap(y,100,state)')],
  ['project JSON restore remains available',/projectFile/.test(html)]
 ];
 const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m=>m[1]).filter(x=>x.trim());
