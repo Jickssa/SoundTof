@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   freqMap,renderAudio,encodeWav,fftRadix2,analyzeStft,createSonificationState
-} from '../src/dsp-browser.js';
+} from '../src/dsp.js';
 
 const settings=(overrides={})=>({
  mode:'spectral',scale:'linear',duration:1,fmin:100,fmax:8000,contrast:1,gamma:1,
