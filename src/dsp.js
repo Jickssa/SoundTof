@@ -3,7 +3,6 @@ const DEFAULT_SAMPLE_RATE = 48000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
-freqMap(y,h,{fmin=110,fmax=6000,scale='log'}={}){let t=1-y/Math.max(1,h-1);const lo=fmin,hi=Math.max(lo+1,fmax);let value;if(scale==='linear')value=lo+(hi-lo)*t;else if(scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,scale==='log'?Math.max(1,lo):lo,hi)}
 export function createSonificationState(options){
  const state={...options};
  const required=['duration','fmin','fmax','contrast','gamma','gain','pitch','volume','spatial','width','orbit','mode','scale'];
@@ -20,8 +19,6 @@ export function createSonificationState(options){
 export async function renderAudio({imageData, width, height, options, sampleRate=48000, onProgress=()=>{}, yieldControl=()=>Promise.resolve()}){
  const state=createSonificationState(options); const cols=width, rows=height, data=imageData; const SR=sampleRate;
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||!imageData||imageData.length!==width*height*4)throw new RangeError('Image data dimensions do not match RGBA buffer');
- if(!Number.isInteger(SR)||SR<8000||SR>192000)throw new RangeError('Unsupported render sample rate');
- if(!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw new RangeError('Unsupported render sample rate');
  if(!Number.isInteger(SR)||SR<8000||SR>192000)throw new RangeError('Unsupported render sample rate');
  const duration=state.duration;
  const samples=Math.round(duration*SR);
@@ -95,7 +92,7 @@ export async function renderAudio({imageData, width, height, options, sampleRate
   throw error;
  }
 }
-export export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
+export function encodeWav(left,right,sampleRate=DEFAULT_SAMPLE_RATE){
  if(!left||!right||left.length!==right.length)throw new RangeError('Stereo PCM channels must have the same length');
  if(!Number.isInteger(sampleRate)||sampleRate<=0||sampleRate>192000)throw new RangeError('Invalid sample rate');
  const n=left.length,bytes=44+n*4;
