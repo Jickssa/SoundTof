@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def releaseSigningValues = [
+    ANDROID_KEYSTORE_FILE: System.getenv('ANDROID_KEYSTORE_FILE'),
+    ANDROID_KEYSTORE_PASSWORD: System.getenv('ANDROID_KEYSTORE_PASSWORD'),
+    ANDROID_KEY_ALIAS: System.getenv('ANDROID_KEY_ALIAS'),
+    ANDROID_KEY_PASSWORD: System.getenv('ANDROID_KEY_PASSWORD')
+]
+def hasReleaseSigning = releaseSigningValues.values().every { it?.trim() }
+
+android {
+    namespace 'org.soundtof.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'org.soundtof.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 100
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseSigningValues.ANDROID_KEYSTORE_FILE)
+                storePassword releaseSigningValues.ANDROID_KEYSTORE_PASSWORD
+                keyAlias releaseSigningValues.ANDROID_KEY_ALIAS
+                keyPassword releaseSigningValues.ANDROID_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+        release {
+            minifyEnabled false
+            if (hasReleaseSigning) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.0'
+    implementation 'androidx.core:core-ktx:1.15.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+tasks.register('validateReleaseSigning') {
+    doLast {
+        def missing = releaseSigningValues.findAll { key, value -> !value?.trim() }.keySet()
+        if (missing) {
+            throw new GradleException("Release signing requires these environment variables: ${missing.join(', ')}")
+        }
+        if (!file(releaseSigningValues.ANDROID_KEYSTORE_FILE).isFile()) {
+            throw new GradleException('ANDROID_KEYSTORE_FILE does not point to an existing keystore')
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == 'preReleaseBuild') {
+        task.dependsOn(tasks.named('validateReleaseSigning'))
+    }
+}
