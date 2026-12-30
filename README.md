@@ -39,6 +39,7 @@ No server is required for the standalone HTML.
 The Android project uses compile/target SDK 35, min SDK 26, Java 17 and Gradle 8.9 with Android Gradle Plugin 8.7.3. GitHub Actions builds a debug APK and publishes it as a workflow artifact. The APK is a WebView shell around the standalone HTML; it does not contain a native Oboe/C++ audio engine.
 
 A debug APK is not a Play Store release. A production release requires release signing, dependency-license review and physical-device validation. See [Android build instructions](docs/ANDROID_BUILD.md).
+The repository includes a manually triggered signed-release workflow that requires a real signing keystore and passwords stored only as GitHub Actions secrets; it does not generate keys or fall back to debug signing.
 
 ## Scientific scope and limitations
 

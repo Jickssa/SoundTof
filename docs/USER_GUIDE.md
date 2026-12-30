@@ -10,11 +10,11 @@ Use **Open image**, drag an image onto the image area, paste an image from the c
 
 ## Generate audio
 
-Choose a mapping mode and frequency scale. Adjust duration, low/high frequency limits, contrast, gamma, synthesis gain and pitch. Press **Generate sound**. Rendering runs locally in the browser.
+Choose a mapping mode and frequency scale. Spectral fusion renders a bank of partials; vertical pitch centroid renders one tone based on the brightness-weighted vertical position; RGB-weighted luminance includes all three color channels; contour mode emphasizes vertical edges; spatial sweep pans from left to right; and quantized luminance uses five amplitude levels. Adjust duration, low/high frequency limits, contrast, gamma, synthesis gain and pitch. Press **Generate sound**. Rendering runs locally in the browser.
 
 ## Listen and navigate
 
-Use Play, Pause, Resume and Stop. Click or tap the image timeline to seek. Playback volume is independent of synthesis gain.
+Use Play, Pause, Resume and Stop. Click or tap the image timeline to seek. Playback volume is independent of synthesis gain. Stereo width changes the mid/side balance; the binaural option remains a simplified ITD/ILD cue and is not an individualized HRTF.
 
 ## Export audio
 
@@ -22,7 +22,7 @@ Use Play, Pause, Resume and Stop. Click or tap the image timeline to seek. Playb
 
 ## Analyze
 
-Open the Analysis tab, choose FFT 256, 1024 or 4096, and press **Analyze generated PCM**. The app computes a Hann-windowed STFT using a radix-2 FFT. Export the resulting spectrogram to PNG or CSV.
+Open the Analysis tab, choose FFT 256, 1024 or 4096, and press **Analyze generated PCM**. The app computes a Hann-windowed STFT of the rendered left channel using a radix-2 FFT. This is a single selected FFT size, not multiresolution analysis. Export the resulting spectrogram to PNG or CSV.
 
 ## Save and restore a project
 
@@ -30,4 +30,4 @@ Open the Analysis tab, choose FFT 256, 1024 or 4096, and press **Analyze generat
 
 ## Mobile limitations
 
-Browser audio may require a user gesture. Large images and long renders consume memory and CPU; the Android host limits image imports to 32 MiB and exports to 64 MiB. The Android build is a WebView host, not a native Oboe engine.
+Browser audio may require a user gesture. Large images and long renders consume memory and CPU; the Android host limits image imports to 32 MiB and exports to 64 MiB. The Android build is a WebView host, not a native Oboe engine. The image workspace is not restored after Android kills the process.
