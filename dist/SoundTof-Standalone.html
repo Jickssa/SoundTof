@@ -35,7 +35,7 @@ main{max-width:1450px;margin:auto;padding:18px;display:grid;grid-template-column
  <div class="tabs"><button class="tab active" data-tab="mapping">Mapping</button><button class="tab" data-tab="spatial">Spatial</button><button class="tab" data-tab="analysis">Analysis</button><button class="tab" data-tab="about">About</button></div>
  <div id="mapping" class="pane">
   <div class="grid">
-   <label class="field">Sonification mode<select id="mode"><option value="spectral">Spectral fusion</option><option value="vertical">Vertical spectrum</option><option value="rgb">RGB chromatic</option><option value="contour">Contour resonator</option><option value="vo">Spatial sweep (vOICe-inspired)</option><option value="music">Pentatonic colour (EyeMusic-inspired)</option></select></label>
+   <label class="field">Sonification mode<select id="mode"><option value="spectral">Spectral fusion</option><option value="vertical">Vertical pitch centroid</option><option value="rgb">RGB-weighted luminance</option><option value="contour">Contour resonator</option><option value="vo">Spatial sweep (vOICe-inspired)</option><option value="music">Quantized luminance (5 levels)</option></select></label>
    <label class="field">Frequency scale<select id="scale"><option value="log">Logarithmic</option><option value="linear">Linear</option><option value="mel">Mel</option><option value="bark">Bark approximation</option></select></label>
    <label class="field">Duration (seconds)<input id="duration" type="number" min="1" max="60" step="1" value="12"></label>
    <label class="field">FFT analysis<select id="fft"><option>256</option><option selected>1024</option><option>4096</option></select></label>
@@ -59,7 +59,7 @@ main{max-width:1450px;margin:auto;padding:18px;display:grid;grid-template-column
   <p class="muted">Binaural is a simplified interaural time/level cue model. It is not a measured or individualized HRTF.</p>
  </div>
  <div id="analysis" class="pane hidden">
-  <div class="row"><span class="muted">Multiresolution spectrum</span><button id="analyze" disabled>Analyze generated PCM</button></div>
+  <div class="row"><span class="muted">Rendered PCM spectrum</span><button id="analyze" disabled>Analyze generated PCM</button></div>
   <canvas id="spectrogram" class="visual" width="900" height="240"></canvas>
   <div class="toolbar"><button id="csv" disabled>Export spectrum CSV</button><button id="png" disabled>Export spectrum PNG</button></div>
   <p class="muted">STFT calculated from the rendered audio at the selected FFT size. Analysis does not alter the exported PCM.</p>
@@ -75,25 +75,32 @@ main{max-width:1450px;margin:auto;padding:18px;display:grid;grid-template-column
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const SR=48000;let img=null,imgBitmap=null,pcmL=null,pcmR=null,audioCtx=null,source=null,playbackGain=null,playing=false,playStart=0,playOffset=0,analysis=null,projectImage=null;
+const SR=48000;let img=null,imgBitmap=null,pcmL=null,pcmR=null,audioCtx=null,audioBuffer=null,source=null,playbackGain=null,playing=false,playStart=0,playOffset=0,analysis=null,sourceObjectUrl=null,renderGeneration=0;
 const state={mode:'spectral',scale:'log',duration:12,fmin:110,fmax:6000,contrast:1,gamma:1,gain:.8,pitch:0,volume:.85,spatial:'stereo',width:1,orbit:0};
 function status(s){$('status').textContent=s}
-function download(blob,name){if(window.SoundTofNative){if(blob.size>64*1024*1024){status('Export exceeds Android 64 MiB limit.');return}window.SoundTofNative.beginSave(name,blob.type||'application/octet-stream');const size=48*1024;let offset=0;const reader=new FileReader();const next=()=>{reader.onload=()=>{const bytes=new Uint8Array(reader.result);let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);window.SoundTofNative.appendSaveChunk(btoa(binary));offset+=bytes.length;if(offset<blob.size)next();else window.SoundTofNative.finishSave()};reader.onerror=()=>status('Export read failed.');reader.readAsArrayBuffer(blob.slice(offset,Math.min(offset+size,blob.size)))};next();return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
-function imageLoad(file){if(!file||!file.type.startsWith('image/'))return status('Please choose a valid image.');const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{if(imgBitmap)imgBitmap.close();img=im;imgBitmap=null;$('image').src=u;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');$('generate').disabled=false;$('progressText').textContent=im.naturalWidth+' × '+im.naturalHeight;projectImage=null;pcmL=pcmR=null;enableAudio(false);status('Image ready. Configure mapping and generate.');};im.onerror=()=>{URL.revokeObjectURL(u);status('Image could not be decoded.');};im.src=u}
+function download(blob,name){if(window.SoundTofNative){if(blob.size>64*1024*1024){status('Export exceeds Android 64 MiB limit.');return}if(!window.SoundTofNative.beginSave(name,blob.type||'application/octet-stream'))return;const size=48*1024;let offset=0;const reader=new FileReader();const next=()=>{reader.onload=()=>{const bytes=new Uint8Array(reader.result);let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);if(!window.SoundTofNative.appendSaveChunk(btoa(binary)))return;offset+=bytes.length;if(offset<blob.size)next();else window.SoundTofNative.finishSave()};reader.onerror=()=>{window.SoundTofNative.cancelSave();status('Export read failed.')};reader.readAsArrayBuffer(blob.slice(offset,Math.min(offset+size,blob.size)))};next();return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+function imageLoad(file){if(!file||!file.type.startsWith('image/'))return status('Please choose a valid image.');const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{renderGeneration++;stop();if(sourceObjectUrl)URL.revokeObjectURL(sourceObjectUrl);sourceObjectUrl=u;if(imgBitmap)imgBitmap.close();img=im;imgBitmap=null;audioBuffer=null;analysis=null;$('image').src=u;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');$('generate').disabled=false;$('progressText').textContent=im.naturalWidth+' × '+im.naturalHeight;pcmL=pcmR=null;enableAudio(false);status('Image ready. Configure mapping and generate.');};im.onerror=()=>{URL.revokeObjectURL(u);status('Image could not be decoded.');};im.src=u}
 function enableAudio(v){['play','pause','stop','wav','project','analyze'].forEach(id=>$(id).disabled=!v);$('csv').disabled=true;$('png').disabled=true}
 $('file').addEventListener('change',e=>imageLoad(e.target.files[0]));
 if(window.SoundTofNative){document.querySelector('.filebtn').addEventListener('click',e=>{e.preventDefault();window.SoundTofNative.openImagePicker();});}
-window.SoundTofAndroid={_parts:[],_mime:'image/jpeg',beginImageTransfer(mime){this._parts=[];this._mime=mime||'image/jpeg';status('Receiving image from Android storage…')},appendImageChunk(chunk){this._parts.push(chunk)},finishImageTransfer(){const url='data:'+this._mime+';base64,'+this._parts.join('');this._parts=[];this.receiveImage(url)},receiveImage:(dataUrl)=>{const im=new Image();im.onload=()=>{img=im;$('image').src=dataUrl;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');$('generate').disabled=false;$('progressText').textContent=im.naturalWidth+' × '+im.naturalHeight;pcmL=pcmR=null;enableAudio(false);status('Image received from Android storage.');};im.onerror=()=>status('Android image could not be decoded.');im.src=dataUrl;},receiveError:(message)=>status('Android: '+message),saveCompleted:(ok,name)=>status(ok?'Saved: '+name:'Export was not saved.')};
+window.SoundTofAndroid={_parts:[],_mime:'image/jpeg',beginImageTransfer(mime){this._parts=[];this._mime=mime||'image/jpeg';status('Receiving image from Android storage…')},appendImageChunk(chunk){this._parts.push(chunk)},finishImageTransfer(){const url='data:'+this._mime+';base64,'+this._parts.join('');this._parts=[];this.receiveImage(url)},receiveImage:(dataUrl)=>{const im=new Image();im.onload=()=>{renderGeneration++;stop();if(sourceObjectUrl){URL.revokeObjectURL(sourceObjectUrl);sourceObjectUrl=null}img=im;audioBuffer=null;analysis=null;$('image').src=dataUrl;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');$('generate').disabled=false;$('progressText').textContent=im.naturalWidth+' × '+im.naturalHeight;pcmL=pcmR=null;enableAudio(false);status('Image received from Android storage.');};im.onerror=()=>status('Android image could not be decoded.');im.src=dataUrl;},receiveError:(message)=>status('Android: '+message),saveCompleted:(ok,name)=>status(ok?'Saved: '+name:'Export was not saved.')};
 $('drop').addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('drag')});$('drop').addEventListener('dragleave',()=> $('drop').classList.remove('drag'));$('drop').addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('drag');imageLoad(e.dataTransfer.files[0])});
 document.addEventListener('paste',e=>{for(const item of e.clipboardData?.items||[]){if(item.type.startsWith('image/')){imageLoad(item.getAsFile());break}}});
-$('clear').onclick=()=>{img=null;pcmL=pcmR=null;$('image').src='';$('image').classList.add('hidden');$('placeholder').classList.remove('hidden');$('generate').disabled=true;enableAudio(false);$('progress').style.width='0';$('progressText').textContent='No image loaded';status('Cleared.')};
+$('clear').onclick=()=>{renderGeneration++;stop();if(sourceObjectUrl){URL.revokeObjectURL(sourceObjectUrl);sourceObjectUrl=null}img=null;audioBuffer=null;analysis=null;pcmL=pcmR=null;$('image').src='';$('image').classList.add('hidden');$('placeholder').classList.remove('hidden');$('generate').disabled=true;enableAudio(false);$('progress').style.width='0';$('progressText').textContent='No image loaded';status('Cleared.')};
 $('demo').onclick=()=>{const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,640,360);g.addColorStop(0,'#11294a');g.addColorStop(.5,'#36c1c8');g.addColorStop(1,'#eaa65b');x.fillStyle=g;x.fillRect(0,0,640,360);for(let i=0;i<32;i++){x.fillStyle='rgba(255,255,255,'+(0.08+i*.004)+')';x.beginPath();x.arc((i*97)%640,(i*53)%360,10+(i*7)%60,0,Math.PI*2);x.fill()}c.toBlob(b=>imageLoad(new File([b],'soundtof-demo.png',{type:'image/png'})))};
-function freqMap(y,h){let t=1-y/Math.max(1,h-1);const lo=state.fmin,hi=Math.max(lo+1,state.fmax);let value;if(state.scale==='linear')value=lo+(hi-lo)*t;else if(state.scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(state.scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,state.scale==='log'?Math.max(1,lo):lo,hi)}
+function freqMap(y,h,settings=state){let t=1-y/Math.max(1,h-1);const lo=settings.fmin,hi=Math.max(lo+1,settings.fmax);let value;if(settings.scale==='linear')value=lo+(hi-lo)*t;else if(settings.scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(settings.scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,settings.scale==='log'?Math.max(1,lo):lo,hi)}
+function pitchFrequency(frequency,semitones){return Math.min(SR*.49,frequency*Math.pow(2,semitones/12))}
+function stereoWidthChannel(left,right,width,channel){const mid=(left+right)*.5,side=(left-right)*.5*width;return channel===0?mid+side:mid-side}
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
 async function generate(){
  if(!img)return;
  stop();
+ const generation=++renderGeneration;
+ const settings={...state};
+ const hadAudio=!!pcmL;
+ enableAudio(false);
  const duration=clamp(Number($('duration').value)||12,1,60);
+ try{
  const cols=Math.min(900,Math.max(180,img.naturalWidth));
  const rows=96;
  const canvas=document.createElement('canvas');
@@ -104,49 +111,71 @@ async function generate(){
  const samples=Math.round(duration*SR);
  const L=new Float32Array(samples),R=new Float32Array(samples);
  const phase=new Float64Array(rows);
- const freqs=Array.from({length:rows},(_,y)=>freqMap(y,rows)*Math.pow(2,state.pitch/12));
+ const freqs=Array.from({length:rows},(_,y)=>pitchFrequency(freqMap(y,rows,settings),settings.pitch));
  const inc=freqs.map(f=>2*Math.PI*f/SR);
  const samplesPerColumn=Math.ceil(samples/cols);
+ let scanPhase=0;
  $('generate').disabled=true;
  status('Rendering image-to-sound…');
  $('progress').style.width='0%';
- try{
   for(let x=0;x<cols;x++){
+   if(generation!==renderGeneration)return;
    const xNorm=x/(cols-1);
-   const pan=state.spatial==='orbit'
-    ? Math.sin(xNorm*Math.PI*2+state.orbit*Math.PI/100)
-    : state.orbit/100;
+   const pan=settings.mode==='vo'
+    ? 2*xNorm-1
+    : settings.spatial==='orbit'
+     ? Math.sin(xNorm*Math.PI*2+settings.orbit*Math.PI/100)
+     : settings.orbit/100;
+   let scanAmplitude=0,scanFrequency=0;
+   if(settings.mode==='vertical'){
+    for(let y=0;y<rows;y++){
+     const p=(y*cols+x)*4;
+     let amp=luminance(data[p],data[p+1],data[p+2]);
+     amp=Math.pow(clamp((amp-.5)*settings.contrast+.5,0,1),settings.gamma);
+     scanAmplitude+=amp;
+     scanFrequency+=amp*freqs[y];
+    }
+    scanFrequency=scanAmplitude?scanFrequency/scanAmplitude:freqs[Math.floor(rows/2)];
+    scanAmplitude/=rows;
+   }
    for(let local=0;local<samplesPerColumn;local++){
     const n=x*samplesPerColumn+local;
     if(n>=samples)break;
     let sum=0,left=0,right=0;
-    for(let y=0;y<rows;y++){
-     const p=(y*cols+x)*4;
-     const r=data[p],g=data[p+1],b=data[p+2];
-     let amp=luminance(r,g,b);
-     amp=clamp((amp-.5)*state.contrast+.5,0,1);
-     amp=Math.pow(amp,state.gamma);
-     if(state.mode==='rgb')amp*=.4+.3*r/255+.3*g/255;
-     if(state.mode==='contour'){
-      const yp=Math.max(0,y-1),yn=Math.min(rows-1,y+1);
-      const p0=(yp*cols+x)*4,p1=(yn*cols+x)*4;
-      const l0=luminance(data[p0],data[p0+1],data[p0+2]);
-      const l1=luminance(data[p1],data[p1+1],data[p1+2]);
-      amp=clamp(Math.abs(l1-l0)*4,0,1);
-     }
-     if(state.mode==='music')amp=Math.round(amp*4)/4;
-     const value=amp*Math.sin(phase[y]);
-     phase[y]+=inc[y];
-     if(phase[y]>Math.PI*2)phase[y]-=Math.PI*2;
-     sum+=value;
-     left+=value*(1-pan)/2;
-     right+=value*(1+pan)/2;
-    }
-    const mono=Math.tanh(sum/rows*2.7)*state.gain;
-    if(state.spatial==='stereo'){
-     L[n]=Math.tanh(left/rows*5)*state.gain;
-     R[n]=Math.tanh(right/rows*5)*state.gain;
+    if(settings.mode==='vertical'){
+     const value=scanAmplitude*Math.sin(scanPhase);
+     scanPhase+=2*Math.PI*scanFrequency/SR;
+     if(scanPhase>Math.PI*2)scanPhase-=Math.PI*2;
+     sum=value;left=value*(1-pan)/2;right=value*(1+pan)/2;
     }else{
+     for(let y=0;y<rows;y++){
+      const p=(y*cols+x)*4;
+      const r=data[p],g=data[p+1],b=data[p+2];
+      let amp=luminance(r,g,b);
+      amp=clamp((amp-.5)*settings.contrast+.5,0,1);
+      amp=Math.pow(amp,settings.gamma);
+      if(settings.mode==='rgb')amp*=.25+.25*r/255+.25*g/255+.25*b/255;
+      if(settings.mode==='contour'){
+       const yp=Math.max(0,y-1),yn=Math.min(rows-1,y+1);
+       const p0=(yp*cols+x)*4,p1=(yn*cols+x)*4;
+       const l0=luminance(data[p0],data[p0+1],data[p0+2]);
+       const l1=luminance(data[p1],data[p1+1],data[p1+2]);
+       amp=clamp(Math.abs(l1-l0)*4,0,1);
+      }
+      if(settings.mode==='music')amp=Math.round(amp*4)/4;
+      const value=amp*Math.sin(phase[y]);
+      phase[y]+=inc[y];
+      if(phase[y]>Math.PI*2)phase[y]-=Math.PI*2;
+      sum+=value;
+      left+=value*(1-pan)/2;
+      right+=value*(1+pan)/2;
+     }
+    }
+    if(settings.spatial==='stereo'){
+     L[n]=Math.tanh(stereoWidthChannel(left/rows,right/rows,settings.width,0)*5)*settings.gain;
+     R[n]=Math.tanh(stereoWidthChannel(left/rows,right/rows,settings.width,1)*5)*settings.gain;
+    }else{
+     const mono=Math.tanh(sum/rows*2.7)*settings.gain;
      L[n]=mono; R[n]=mono;
     }
    }
@@ -156,20 +185,21 @@ async function generate(){
     await new Promise(resolve=>setTimeout(resolve,0));
    }
   }
-  if(state.spatial==='binaural'){
-   const delay=Math.round(Math.abs(state.orbit)/100*.00065*SR);
-   const side=state.orbit>=0?R:L;
+  if(generation!==renderGeneration)return;
+  if(settings.spatial==='binaural'){
+   const delay=Math.round(Math.abs(settings.orbit)/100*.00065*SR);
+   const side=settings.orbit>=0?R:L;
    if(delay>0){
     for(let i=side.length-1;i>=delay;i--)side[i]=side[i-delay];
     for(let i=0;i<delay;i++)side[i]=0;
    }
-   const attenuation=1-Math.abs(state.orbit)/100*.35;
+   const attenuation=1-Math.abs(settings.orbit)/100*.35;
    for(let i=0;i<side.length;i++)side[i]*=attenuation;
   }
   let peak=0;
   for(let i=0;i<samples;i++)peak=Math.max(peak,Math.abs(L[i]),Math.abs(R[i]));
   if(peak>1)for(let i=0;i<samples;i++){L[i]/=peak;R[i]/=peak;}
-  pcmL=L; pcmR=R; state.duration=duration;
+  pcmL=L; pcmR=R; audioBuffer=null;analysis=null;state.duration=duration;
   enableAudio(true);
   $('generate').disabled=false;
   $('progress').style.width='100%';
@@ -177,7 +207,9 @@ async function generate(){
   drawWave();
   status('Render complete. Playback and WAV export use the same PCM.');
  }catch(error){
+  if(generation!==renderGeneration)return;
   $('generate').disabled=false;
+  if(hadAudio)enableAudio(true);
   status('Render failed: '+(error?.message||String(error)));
   console.error(error);
  }
@@ -201,11 +233,11 @@ async function play(from=playOffset){
  audioCtx??=new AudioContext({sampleRate:SR});
  if(audioCtx.state==='suspended')await audioCtx.resume();
  const offset=clamp(from,0,pcmL.length-1);
- const b=audioCtx.createBuffer(2,pcmL.length,SR);
- b.copyToChannel(pcmL,0);b.copyToChannel(pcmR,1);
- source=audioCtx.createBufferSource();source.buffer=b;
- const gain=audioCtx.createGain();gain.gain.value=1;
- source.connect(gain).connect(audioCtx.destination);
+ if(!audioBuffer){audioBuffer=audioCtx.createBuffer(2,pcmL.length,SR);audioBuffer.copyToChannel(pcmL,0);audioBuffer.copyToChannel(pcmR,1)}
+ source=audioCtx.createBufferSource();source.buffer=audioBuffer;
+ if(!playbackGain){playbackGain=audioCtx.createGain();playbackGain.connect(audioCtx.destination)}
+ playbackGain.gain.value=state.volume;
+ source.connect(playbackGain);
  playOffset=offset;playStart=performance.now();playing=true;
  const activeSource=source;source.onended=()=>{if(source!==activeSource)return;playing=false;playOffset=pcmL.length;source=null;if(transportTimer)clearInterval(transportTimer);transportTimer=null;$('progress').style.width='100%';status('Playback finished.');};
  source.start(0,offset/SR);
@@ -233,7 +265,7 @@ $('projectFile').addEventListener('change',async e=>{
   if(p.schema!=='soundtof-project'||!p.image||typeof p.image!=='string')throw new Error('Unsupported or invalid project file');
   const im=new Image();
   im.onload=()=>{
-   img=im;$('image').src=p.image;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');
+   renderGeneration++;stop();if(sourceObjectUrl){URL.revokeObjectURL(sourceObjectUrl);sourceObjectUrl=null}img=im;audioBuffer=null;analysis=null;$('image').src=p.image;$('image').classList.remove('hidden');$('placeholder').classList.add('hidden');
    $('generate').disabled=false;pcmL=pcmR=null;enableAudio(false);
    Object.assign(state,p.settings||{});
    for(const [id,key] of [['mode','mode'],['scale','scale'],['duration','duration'],['fmin','fmin'],['fmax','fmax'],['contrast','contrast'],['gamma','gamma'],['pitch','pitch'],['volume','volume'],['spatialMode','spatial'],['width','width'],['orbit','orbit']]){
@@ -302,7 +334,20 @@ function stft(){
  x.putImageData(image,0,0);$('csv').disabled=false;$('png').disabled=false;
  status('STFT FFT complete: '+N+' samples, hop '+hop+', '+frames+' frames.');
 }
-$('analyze').onclick=stft;$('csv').onclick=()=>{if(!analysis)return;let s='frame,time_s,bin,frequency_hz,log_magnitude\n';for(let t=0;t<analysis.frames;t++)for(let k=0;k<analysis.rows;k++)s+=t+','+(t*analysis.hop/SR).toFixed(6)+','+k+','+(k*SR/analysis.N).toFixed(3)+','+analysis.arr[t*analysis.rows+k].toFixed(7)+'\n';download(new Blob([s],{type:'text/csv'}),'soundtof-spectrogram.csv')};$('png').onclick=()=>new Promise(resolve=>$('spectrogram').toBlob(b=>{download(b,'soundtof-spectrogram.png');resolve()}));
+function exportCsv(){
+ if(!analysis)return;
+ const limit=64*1024*1024,parts=[];
+ let chunk='frame,time_s,bin,frequency_hz,log_magnitude\n',size=chunk.length;
+ for(let t=0;t<analysis.frames;t++)for(let k=0;k<analysis.rows;k++){
+  const row=t+','+(t*analysis.hop/SR).toFixed(6)+','+k+','+(k*SR/analysis.N).toFixed(3)+','+analysis.arr[t*analysis.rows+k].toFixed(7)+'\n';
+  if(size+row.length>limit){status('CSV export exceeds the 64 MiB limit. Choose a shorter render or larger FFT size.');return}
+  size+=row.length;chunk+=row;
+  if(chunk.length>=48*1024){parts.push(chunk);chunk=''}
+ }
+ if(chunk)parts.push(chunk);
+ download(new Blob(parts,{type:'text/csv'}),'soundtof-spectrogram.csv');
+}
+$('analyze').onclick=stft;$('csv').onclick=exportCsv;$('png').onclick=()=>new Promise(resolve=>$('spectrogram').toBlob(b=>{download(b,'soundtof-spectrogram.png');resolve()}));
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',p.id!==b.dataset.tab))});
 const bind=(id,key,fn)=>$(id).addEventListener('input',e=>{const v=Number(e.target.value);state[key]=fn?fn(v):v;const out=$(id+'v');if(out)out.textContent=id==='gain'?v+'%':id==='pitch'?v+' st':id==='fmin'||id==='fmax'?v+' Hz':id==='width'?v+'%':id==='orbit'?v+'%':id==='blend'?v+'%':v.toFixed(2)});
 bind('duration','duration');bind('fmin','fmin');bind('fmax','fmax');bind('contrast','contrast');bind('gamma','gamma');bind('gain','gain',v=>v/100);bind('volume','volume',v=>{const value=v/100;if(playbackGain)playbackGain.gain.setTargetAtTime(value,audioCtx?.currentTime||0,.015);return value});bind('pitch','pitch');bind('width','width',v=>v/100);bind('orbit','orbit');

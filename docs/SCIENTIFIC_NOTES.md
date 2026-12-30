@@ -13,11 +13,13 @@ A common sonification convention maps horizontal image position to time, vertica
 
 ## Windowed Fourier analysis
 
-The optional STFT applies a Hann window and computes magnitude bins from the rendered left channel. FFT sizes 256, 1024 and 4096 change time/frequency resolution. The analysis is post-render and does not change the PCM.
+The optional STFT applies a Hann window and computes magnitude bins from the rendered left channel. FFT sizes 256, 1024 and 4096 change time/frequency resolution. Only one selected size is analyzed at a time; the analysis is not multiresolution and does not change the PCM.
 
 ## Musical mode
 
-The musical mode quantizes pixel-derived energy to a coarse set of levels; it is an EyeMusic-inspired creative profile, not a reproduction of the published device or its exact color/timbre mapping.
+The quantized-luminance mode maps pixel-derived energy to five amplitude levels. It does not quantize pitch to a pentatonic scale and is not a reproduction of EyeMusic or its color/timbre mapping.
+
+The vertical pitch-centroid mode reduces each image column to one tone whose pitch is the brightness-weighted mean of the mapped vertical frequencies. This is distinct from spectral fusion, which renders a bank of row-derived partials.
 
 ## Spatial audio
 
