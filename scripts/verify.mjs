@@ -23,7 +23,7 @@ const checks = [
   ['accessible live status', /aria-live="polite"/.test(html)],
   ['offline network policy', /connect-src 'none'/.test(html) && /object-src 'none'/.test(html)],
   ['playback volume reaches Web Audio gain', /playbackGain\.gain\.value=state\.volume/.test(html)],
-  ['stereo width affects rendered channels', /stereoWidthChannel\(left\/rows,right\/rows,settings\.width/.test(html)],
+  ['stereo width affects rendered channels', /stereoWidthChannel\(left\/normalizationRows,right\/normalizationRows,settings\.width/.test(html)],
   ['pitched partials stay below Nyquist', /Math\.min\(SR\*\.49,frequency\*Math\.pow\(2,semitones\/12\)\)/.test(html)],
   ['CSV export has a bounded size', /const limit=64\*1024\*1024,parts=\[\]/.test(html)],
   ['Android WebView is restricted to local HTTPS assets', /uri\.scheme == "https"/.test(android) && /uri\.host == "appassets\.androidplatform\.net"/.test(android) && /uri\.path\?\.startsWith\("\/assets\/"\)/.test(android)],

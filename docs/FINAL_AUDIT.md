@@ -14,7 +14,7 @@ Reviewed the standalone HTML, Android manifest/activity/Gradle configuration, bu
 
 ## Automated checks
 
-- `npm run build`: passed; HTML/Android structural checks and six production-DSP tests passed, including a decoded PCM WAV header/sample check.
+- `npm run build`: passed; HTML/Android structural checks and seven production-DSP tests passed, including vertical-scan normalization and a decoded PCM WAV header/sample check.
 - Browser smoke test: image load, render, STFT, alternate mapping, and cancellation during a long render passed; no external network requests were observed.
 - `gradle assembleDebug` (from `android/`): not run; the environment has no `gradle` executable. Android SDK tools and an emulator are also unavailable.
 - Signed release build: not run; it requires repository-owner-provided signing secrets and a genuine keystore.

@@ -91,6 +91,7 @@ $('demo').onclick=()=>{const c=document.createElement('canvas');c.width=640;c.he
 function freqMap(y,h,settings=state){let t=1-y/Math.max(1,h-1);const lo=settings.fmin,hi=Math.max(lo+1,settings.fmax);let value;if(settings.scale==='linear')value=lo+(hi-lo)*t;else if(settings.scale==='mel'){const mel=x=>2595*Math.log10(1+x/700),hz=m=>700*(10**(m/2595)-1);value=hz(mel(lo)+(mel(hi)-mel(lo))*t)}else if(settings.scale==='bark'){const bark=x=>13*Math.atan(.00076*x)+3.5*Math.atan((x/7500)**2);let a=lo,b=hi,target=bark(lo)+(bark(hi)-bark(lo))*t;for(let i=0;i<30;i++){const m=(a+b)/2;if(bark(m)<target)a=m;else b=m}value=(a+b)/2}else{const safeLo=Math.max(lo,1);value=safeLo*Math.pow(hi/safeLo,t)}return clamp(value,settings.scale==='log'?Math.max(1,lo):lo,hi)}
 function pitchFrequency(frequency,semitones){return Math.min(SR*.49,frequency*Math.pow(2,semitones/12))}
 function stereoWidthChannel(left,right,width,channel){const mid=(left+right)*.5,side=(left-right)*.5*width;return channel===0?mid+side:mid-side}
+function scanNormalizationRows(mode,rows){return mode==='vertical'?1:rows}
 function luminance(r,g,b){return(.2126*r+.7152*g+.0722*b)/255}
 async function generate(){
  if(!img)return;
@@ -142,6 +143,7 @@ async function generate(){
     const n=x*samplesPerColumn+local;
     if(n>=samples)break;
     let sum=0,left=0,right=0;
+    const normalizationRows=scanNormalizationRows(settings.mode,rows);
     if(settings.mode==='vertical'){
      const value=scanAmplitude*Math.sin(scanPhase);
      scanPhase+=2*Math.PI*scanFrequency/SR;
@@ -172,10 +174,10 @@ async function generate(){
      }
     }
     if(settings.spatial==='stereo'){
-     L[n]=Math.tanh(stereoWidthChannel(left/rows,right/rows,settings.width,0)*5)*settings.gain;
-     R[n]=Math.tanh(stereoWidthChannel(left/rows,right/rows,settings.width,1)*5)*settings.gain;
+     L[n]=Math.tanh(stereoWidthChannel(left/normalizationRows,right/normalizationRows,settings.width,0)*5)*settings.gain;
+     R[n]=Math.tanh(stereoWidthChannel(left/normalizationRows,right/normalizationRows,settings.width,1)*5)*settings.gain;
     }else{
-     const mono=Math.tanh(sum/rows*2.7)*settings.gain;
+     const mono=Math.tanh(sum/normalizationRows*2.7)*settings.gain;
      L[n]=mono; R[n]=mono;
     }
    }

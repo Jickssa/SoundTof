@@ -25,8 +25,9 @@ const dsp = vm.runInNewContext(`(() => {
   ${productionFunction('freqMap')}
   ${productionFunction('pitchFrequency')}
   ${productionFunction('stereoWidthChannel')}
+  ${productionFunction('scanNormalizationRows')}
   ${productionFunction('fftRadix2')}
-  return { freqMap, pitchFrequency, stereoWidthChannel, fftRadix2 };
+  return { freqMap, pitchFrequency, stereoWidthChannel, scanNormalizationRows, fftRadix2 };
 })()`);
 
 test('production frequency mapping scales stay finite, bounded and monotonic', () => {
@@ -63,6 +64,13 @@ test('production stereo width controls side energy without changing the mid', ()
   closeTo(dsp.stereoWidthChannel(left, right, 0, 1), mid);
   closeTo(dsp.stereoWidthChannel(left, right, 2, 0), 0);
   closeTo(dsp.stereoWidthChannel(left, right, 2, 1), 0.8);
+});
+
+test('vertical pitch centroid is not attenuated by the spectral-bank row count', () => {
+  const rows = 96, sample = 0.4;
+  assert.equal(dsp.scanNormalizationRows('vertical', rows), 1);
+  assert.equal(dsp.scanNormalizationRows('spectral', rows), rows);
+  assert.equal(sample / dsp.scanNormalizationRows('vertical', rows), sample);
 });
 
 test('production radix-2 FFT places a sinusoid in its expected bin', () => {
